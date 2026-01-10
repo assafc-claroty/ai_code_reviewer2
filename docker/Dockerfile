@@ -1,5 +1,5 @@
 # AI Code Reviewer - Production Dockerfile
-FROM python:3.13-slim AS base
+FROM python:3.14-slim AS base
 
 # Set environment variables
 ENV PYTHONDONTWRITEBYTECODE=1 \
