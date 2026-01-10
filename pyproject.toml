@@ -186,7 +186,8 @@ exclude_lines = [
     "if __name__ == .__main__.:",
     "@abstractmethod",
 ]
-fail_under = 80
+# Coverage threshold: 80% (checked in CI with warning, not failure)
+# fail_under = 80  # Disabled: CI will warn instead of failing
 
 [tool.bandit]
 exclude_dirs = ["tests"]

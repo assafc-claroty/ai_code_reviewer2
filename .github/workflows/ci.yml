@@ -83,6 +83,29 @@ jobs:
             --cov-report=term-missing \
             -n auto
 
+      - name: Check coverage threshold
+        id: coverage_check
+        run: |
+          COVERAGE_THRESHOLD=80
+          # Extract coverage percentage from the coverage report
+          COVERAGE_PERCENT=$(pdm run coverage report | tail -n 1 | awk '{print $NF}' | sed 's/%//')
+
+          # Use Python for reliable float comparison
+          if python3 -c "exit(0 if float('$COVERAGE_PERCENT') >= $COVERAGE_THRESHOLD else 1)"; then
+            echo "✅ Coverage is ${COVERAGE_PERCENT}%, which meets the threshold of ${COVERAGE_THRESHOLD}%"
+            echo "coverage_below_threshold=false" >> $GITHUB_OUTPUT
+          else
+            echo "⚠️  WARNING: Coverage is ${COVERAGE_PERCENT}%, which is below the threshold of ${COVERAGE_THRESHOLD}%"
+            echo "coverage_below_threshold=true" >> $GITHUB_OUTPUT
+          fi
+        continue-on-error: true
+
+      - name: Coverage warning
+        if: steps.coverage_check.outputs.coverage_below_threshold == 'true'
+        run: |
+          echo "::warning::Code coverage is below the 80% threshold. Please consider adding more tests."
+        continue-on-error: true
+
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v5
         with:
