@@ -1,6 +1,5 @@
 """CLI entry point for AI Code Reviewer."""
 
-from datetime import UTC
 from pathlib import Path
 
 import click
@@ -129,19 +128,13 @@ def prompts_show(prompt_id: str, prompts_dir: Path) -> None:
 @click.option("--file", type=click.Path(exists=True, path_type=Path), help="File to test review")
 def prompts_test(prompt_id: str, prompts_dir: Path, file: Path | None) -> None:
     """Test a prompt with a sample file."""
-    from datetime import datetime
-
-    from ai_code_reviewer.context import detect_language
+    from ai_code_reviewer.cli.test_helpers import (
+        create_file_context,
+        create_mock_context_artifact,
+        display_assembled_prompt,
+    )
     from ai_code_reviewer.prompts.assembler import PromptAssembler
     from ai_code_reviewer.prompts.store import PromptNotFoundError, PromptStore
-    from ai_code_reviewer.schemas.context import (
-        ContextArtifact,
-        DiffContext,
-        FileContext,
-        MRMetadataContext,
-        RelatedContext,
-        RepoContext,
-    )
 
     store = PromptStore(prompts_dir)
     store.load_all()
@@ -152,58 +145,15 @@ def prompts_test(prompt_id: str, prompts_dir: Path, file: Path | None) -> None:
         console.print(f"[red]Prompt '{prompt_id}' not found[/red]")
         raise SystemExit(1) from e
 
-    if file:
-        content = file.read_text()
-        language = detect_language(str(file))
-    else:
-        content = "def hello():\n    print('Hello, World!')\n"
-        language = "python"
-
-    # Create mock context
-    file_context = FileContext(
-        path=str(file) if file else "test.py",
-        content=content,
-        language=language,
-        is_summarized=False,
-        token_count=len(content) // 4,
-    )
-
-    context_artifact = ContextArtifact(
-        artifact_id="test_artifact",
-        run_id="test_run",
-        created_at=datetime.now(UTC),
-        mr_metadata=MRMetadataContext(
-            title="Test Review",
-            description="Testing prompt",
-            author="tester",
-            source_branch="feature/test",
-            target_branch="main",
-            labels=[],
-        ),
-        diff_context=DiffContext(
-            changed_files=[file_context],
-            total_additions=len(content.split("\n")),
-            total_deletions=0,
-            total_files=1,
-        ),
-        repo_context=RepoContext(readme=None, contributing=None, style_guides=[], architecture_docs=[]),
-        related_context=RelatedContext(imports=[], tests=[], interfaces=[], models=[]),
-        total_tokens=1000,
-        summarization_applied=False,
-    )
+    file_context = create_file_context(file)
+    context_artifact = create_mock_context_artifact(file_context)
 
     assembler = PromptAssembler(store)
     prompt = assembler.assemble_file_review_prompt(
-        file_context=file_context,
-        context_artifact=context_artifact,
+        file_context=file_context, context_artifact=context_artifact
     )
 
-    console.print("[bold]Assembled Prompt:[/bold]")
-    console.print("\n[cyan]--- System Prompt ---[/cyan]")
-    console.print(prompt.system_prompt[:1000] + "..." if len(prompt.system_prompt) > 1000 else prompt.system_prompt)
-    console.print("\n[cyan]--- User Prompt ---[/cyan]")
-    console.print(prompt.user_prompt[:1000] + "..." if len(prompt.user_prompt) > 1000 else prompt.user_prompt)
-    console.print("\n[green]Prompt assembly successful![/green]")
+    display_assembled_prompt(console, prompt.system_prompt, prompt.user_prompt)
 
 
 @cli.group()

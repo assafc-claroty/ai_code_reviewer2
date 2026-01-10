@@ -6,6 +6,7 @@ following the Open/Closed Principle for extensibility to new platforms and LLMs.
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 import structlog
 
@@ -14,20 +15,19 @@ from ai_code_reviewer.llm.base import ModelClient
 from ai_code_reviewer.platforms.base import CommentPublisher, ContextFetcher
 from ai_code_reviewer.prompts.assembler import PromptAssembler
 from ai_code_reviewer.prompts.store import PromptStore
-from ai_code_reviewer.review.file_reviewer import FileReviewer
+from ai_code_reviewer.review.file_reviewer import FileReviewer, FileReviewResult
 from ai_code_reviewer.review.formatter import ReviewFormatter, create_formatter
 from ai_code_reviewer.review.metrics import MetricsAggregator, create_metrics_aggregator
-from ai_code_reviewer.review.synthesizer import ReviewSynthesizer
-from ai_code_reviewer.schemas.mr import MergeRequest, ReviewRequest
+from ai_code_reviewer.review.result_builder import create_result_builder
+from ai_code_reviewer.review.synthesizer import ReviewSynthesizer, SynthesisResult
+from ai_code_reviewer.schemas.context import ContextArtifact
+from ai_code_reviewer.schemas.mr import MergeRequest, MRChanges, ReviewRequest
 from ai_code_reviewer.schemas.review import (
-    InlineComment,
     ReviewResult,
     ReviewRun,
     ReviewRunStatus,
-    ReviewSummary,
     ReviewTrigger,
     RunMetrics,
-    Severity,
 )
 from ai_code_reviewer.utils.timing import elapsed_ms
 
@@ -69,6 +69,7 @@ class ReviewOrchestrator:
         self._metrics = metrics_aggregator or create_metrics_aggregator(
             model_name=model_client.model_name
         )
+        self._result_builder = create_result_builder(self._formatter)
         self._logger = logger.bind(component="ReviewOrchestrator")
 
     async def review(self, request: ReviewRequest) -> ReviewRun:
@@ -82,17 +83,23 @@ class ReviewOrchestrator:
         """
         run_id = f"run_{uuid.uuid4().hex[:12]}"
         start_time = datetime.now(UTC)
-
-        log = self._logger.bind(
-            run_id=run_id,
-            project_id=request.project_id,
-            mr_iid=request.mr_iid,
-        )
-
+        log = self._logger.bind(run_id=run_id, project_id=request.project_id, mr_iid=request.mr_iid)
         log.info("Starting review")
 
-        # Initialize run
-        run = ReviewRun(
+        run = self._create_initial_run(run_id, request, start_time)
+
+        try:
+            mr, changes = await self._fetch_mr_data(request, log)
+            if not changes.changes:
+                return self._handle_empty_changes(run, run_id, mr, log)
+
+            return await self._execute_full_review(run, run_id, mr, changes, start_time, log)
+        except Exception as e:
+            return self._handle_review_failure(run, e, log)
+
+    def _create_initial_run(self, run_id: str, request: ReviewRequest, start_time: datetime) -> ReviewRun:
+        """Create initial review run record."""
+        return ReviewRun(
             run_id=run_id,
             mr_iid=request.mr_iid,
             project_id=request.project_id,
@@ -103,167 +110,181 @@ class ReviewOrchestrator:
             prompt_versions={},
         )
 
-        try:
-            # 1. Fetch MR details
-            log.debug("Fetching MR details")
-            mr = await self._context_fetcher.get_merge_request(
-                project_id=request.project_id,
-                mr_iid=request.mr_iid,
-            )
-
-            # 2. Fetch MR changes
-            log.debug("Fetching MR changes")
-            changes = await self._context_fetcher.get_merge_request_changes(
-                project_id=request.project_id,
-                mr_iid=request.mr_iid,
-            )
-
-            if not changes.changes:
-                log.info("No changes to review")
-                return self._complete_run(
-                    run,
-                    result=self._empty_result(run_id, mr),
-                    metrics=RunMetrics(
-                        total_duration_ms=0,
-                        context_build_ms=0,
-                        llm_call_ms=0,
-                        publish_ms=0,
-                        input_tokens=0,
-                        output_tokens=0,
-                        total_cost_usd=0.0,
-                        files_reviewed=0,
-                        findings_count=0,
-                    ),
-                )
-
-            # 3. Build context
-            log.debug("Building context")
-            context_start = datetime.now(UTC)
-            context_builder = create_context_builder(self._context_fetcher)
-            context = await context_builder.build(mr, changes, run_id)
-            context_ms = elapsed_ms(context_start)
-
-            # 4. Create reviewers
-            prompt_assembler = PromptAssembler(self._prompt_store)
-            file_reviewer = FileReviewer(self._model, prompt_assembler)
-            synthesizer = ReviewSynthesizer(self._model, prompt_assembler)
-
-            # 5. Review each file
-            log.debug("Reviewing files", count=len(context.diff_context.changed_files))
-            llm_start = datetime.now(UTC)
-
-            file_results = []
-            file_findings_for_synthesis = []
-
-            for file_context in context.diff_context.changed_files:
-                log.debug("Reviewing file", file=file_context.path)
-
-                result = await file_reviewer.review_file(
-                    file_context=file_context,
-                    context_artifact=context,
-                )
-
-                file_results.append(result)
-                file_findings_for_synthesis.append(
-                    {
-                        "file_path": file_context.path,
-                        "findings": [f.model_dump() for f in result.findings],
-                    }
-                )
-
-            # 6. Synthesize results
-            log.debug("Synthesizing results")
-            synthesis = await synthesizer.synthesize(
-                context_artifact=context,
-                file_findings=file_findings_for_synthesis,
-            )
-
-            llm_ms = elapsed_ms(llm_start)
-
-            # 7. Build review result
-            all_findings = [f for r in file_results for f in r.findings]
-
-            summary = ReviewSummary(
-                executive_summary=synthesis.summary,
-                risk_level=Severity(synthesis.risk_level),
-                can_merge=synthesis.can_merge,
-                blocking_issues_count=sum(1 for f in all_findings if f.is_blocking),
-                total_findings_count=len(all_findings),
-                recommendations=synthesis.recommendations,
-            )
-
-            # Convert findings to inline comments using formatter
-            inline_comments = [
-                InlineComment(
-                    file_path=f.file_path,
-                    line=f.line_start,
-                    body=self._formatter.format_inline_comment(f),
-                    finding_id=f"{run_id}_{i}",
-                )
-                for i, f in enumerate(all_findings)
-            ]
-
-            review_result = ReviewResult(
-                run_id=run_id,
-                mr_iid=mr.iid,
-                project_id=mr.project_id,
-                created_at=datetime.now(UTC),
-                summary=summary,
-                file_findings=all_findings,
-                cross_file_issues=synthesis.cross_file_issues,
-                inline_comments=inline_comments,
-            )
-
-            # 8. Publish comments
-            log.debug("Publishing comments")
-            publish_start = datetime.now(UTC)
-            await self._publish_results(mr, review_result)
-            publish_ms = elapsed_ms(publish_start)
-
-            # Calculate metrics using aggregator
-            total_duration_ms = elapsed_ms(start_time)
-
-            metrics = self._metrics.aggregate(
-                file_results=file_results,
-                synthesis=synthesis,
-                context=context,
-                context_build_ms=context_ms,
-                llm_call_ms=llm_ms,
-                publish_ms=publish_ms,
-                total_duration_ms=total_duration_ms,
-            )
-
-            log.info(
-                "Review completed",
-                findings=len(all_findings),
-                duration_ms=total_duration_ms,
-                can_merge=summary.can_merge,
-            )
-
-            return self._complete_run(run, result=review_result, metrics=metrics)
-
-        except Exception as e:
-            log.error("Review failed", error=str(e))
-            run.status = ReviewRunStatus.FAILED
-            run.error = str(e)
-            run.completed_at = datetime.now(UTC)
-            return run
-
-    async def _publish_results(
+    async def _fetch_mr_data(
         self,
+        request: ReviewRequest,
+        log: structlog.stdlib.BoundLogger,
+    ) -> tuple[MergeRequest, MRChanges]:
+        """Fetch MR details and changes."""
+        log.debug("Fetching MR details")
+        mr = await self._context_fetcher.get_merge_request(
+            project_id=request.project_id,
+            mr_iid=request.mr_iid,
+        )
+        log.debug("Fetching MR changes")
+        changes = await self._context_fetcher.get_merge_request_changes(
+            project_id=request.project_id,
+            mr_iid=request.mr_iid,
+        )
+        return mr, changes
+
+    def _handle_empty_changes(
+        self,
+        run: ReviewRun,
+        run_id: str,
         mr: MergeRequest,
-        result: ReviewResult,
-    ) -> None:
-        """Publish review results using injected publisher."""
-        # Publish summary using formatter
-        summary_text = self._formatter.format_summary(result)
-        await self._publisher.publish_summary(
-            project_id=mr.project_id,
-            mr_iid=mr.iid,
-            summary=summary_text,
+        log: structlog.stdlib.BoundLogger,
+    ) -> ReviewRun:
+        """Handle MR with no changes to review."""
+        log.info("No changes to review")
+        return self._complete_run(
+            run,
+            result=self._result_builder.build_empty(run_id, mr),
+            metrics=RunMetrics(
+                total_duration_ms=0, context_build_ms=0, llm_call_ms=0, publish_ms=0,
+                input_tokens=0, output_tokens=0, total_cost_usd=0.0,
+                files_reviewed=0, findings_count=0,
+            ),
         )
 
-        # Publish inline comments
+    async def _execute_full_review(
+        self,
+        run: ReviewRun,
+        run_id: str,
+        mr: MergeRequest,
+        changes: MRChanges,
+        start_time: datetime,
+        log: structlog.stdlib.BoundLogger,
+    ) -> ReviewRun:
+        """Execute the full review pipeline for an MR with changes."""
+        context, context_ms = await self._build_context(mr, changes, run_id, log)
+        file_results, synthesis, llm_ms = await self._run_reviews(context, log)
+        review_result = self._result_builder.build(run_id, mr, file_results, synthesis)
+
+        publish_ms = await self._publish_and_measure(mr, review_result, log)
+        metrics = self._calculate_metrics(
+            file_results, synthesis, context, context_ms, llm_ms, publish_ms, start_time
+        )
+
+        log.info(
+            "Review completed",
+            findings=review_result.summary.total_findings_count,
+            duration_ms=metrics.total_duration_ms,
+            can_merge=review_result.summary.can_merge,
+        )
+        return self._complete_run(run, result=review_result, metrics=metrics)
+
+    async def _build_context(
+        self,
+        mr: MergeRequest,
+        changes: MRChanges,
+        run_id: str,
+        log: structlog.stdlib.BoundLogger,
+    ) -> tuple[ContextArtifact, int]:
+        """Build review context and return with elapsed time."""
+        log.debug("Building context")
+        context_start = datetime.now(UTC)
+        context_builder = create_context_builder(self._context_fetcher)
+        context = await context_builder.build(mr, changes, run_id)
+        return context, elapsed_ms(context_start)
+
+    async def _run_reviews(
+        self,
+        context: ContextArtifact,
+        log: structlog.stdlib.BoundLogger,
+    ) -> tuple[list[FileReviewResult], SynthesisResult, int]:
+        """Run file reviews and synthesis, return results with elapsed time."""
+        prompt_assembler = PromptAssembler(self._prompt_store)
+        file_reviewer = FileReviewer(self._model, prompt_assembler)
+        synthesizer = ReviewSynthesizer(self._model, prompt_assembler)
+
+        log.debug("Reviewing files", count=len(context.diff_context.changed_files))
+        llm_start = datetime.now(UTC)
+
+        file_results, file_findings_for_synthesis = await self._review_all_files(
+            context, file_reviewer, log
+        )
+
+        log.debug("Synthesizing results")
+        synthesis = await synthesizer.synthesize(
+            context_artifact=context,
+            file_findings=file_findings_for_synthesis,
+        )
+        return file_results, synthesis, elapsed_ms(llm_start)
+
+    async def _review_all_files(
+        self,
+        context: ContextArtifact,
+        file_reviewer: FileReviewer,
+        log: structlog.stdlib.BoundLogger,
+    ) -> tuple[list[FileReviewResult], list[dict[str, Any]]]:
+        """Review all changed files and collect results."""
+        file_results: list[FileReviewResult] = []
+        file_findings_for_synthesis: list[dict[str, Any]] = []
+
+        for file_context in context.diff_context.changed_files:
+            log.debug("Reviewing file", file=file_context.path)
+            result = await file_reviewer.review_file(file_context=file_context, context_artifact=context)
+            file_results.append(result)
+            file_findings_for_synthesis.append({
+                "file_path": file_context.path,
+                "findings": [f.model_dump() for f in result.findings],
+            })
+        return file_results, file_findings_for_synthesis
+
+    async def _publish_and_measure(
+        self,
+        mr: MergeRequest,
+        review_result: ReviewResult,
+        log: structlog.stdlib.BoundLogger,
+    ) -> int:
+        """Publish review results and return elapsed time in ms."""
+        log.debug("Publishing comments")
+        publish_start = datetime.now(UTC)
+        await self._publish_results(mr, review_result)
+        return elapsed_ms(publish_start)
+
+    def _calculate_metrics(
+        self,
+        file_results: list[FileReviewResult],
+        synthesis: SynthesisResult,
+        context: ContextArtifact,
+        context_ms: int,
+        llm_ms: int,
+        publish_ms: int,
+        start_time: datetime,
+    ) -> RunMetrics:
+        """Calculate run metrics using the aggregator."""
+        return self._metrics.aggregate(
+            file_results=file_results,
+            synthesis=synthesis,
+            context=context,
+            context_build_ms=context_ms,
+            llm_call_ms=llm_ms,
+            publish_ms=publish_ms,
+            total_duration_ms=elapsed_ms(start_time),
+        )
+
+    def _handle_review_failure(
+        self,
+        run: ReviewRun,
+        error: Exception,
+        log: structlog.stdlib.BoundLogger,
+    ) -> ReviewRun:
+        """Handle review failure and update run status."""
+        log.error("Review failed", error=str(error))
+        run.status = ReviewRunStatus.FAILED
+        run.error = str(error)
+        run.completed_at = datetime.now(UTC)
+        return run
+
+    async def _publish_results(self, mr: MergeRequest, result: ReviewResult) -> None:
+        """Publish review results using injected publisher."""
+        summary_text = self._formatter.format_summary(result)
+        await self._publisher.publish_summary(
+            project_id=mr.project_id, mr_iid=mr.iid, summary=summary_text
+        )
+
         if result.inline_comments and mr.diff_refs:
             diff_refs = {
                 "base_sha": mr.diff_refs.base_sha,
@@ -271,38 +292,11 @@ class ReviewOrchestrator:
                 "head_sha": mr.diff_refs.head_sha,
             }
             await self._publisher.publish_inline_comments(
-                project_id=mr.project_id,
-                mr_iid=mr.iid,
-                comments=result.inline_comments,
-                diff_refs=diff_refs,
+                project_id=mr.project_id, mr_iid=mr.iid,
+                comments=result.inline_comments, diff_refs=diff_refs,
             )
 
-    def _empty_result(self, run_id: str, mr: MergeRequest) -> ReviewResult:
-        """Create an empty result for MRs with no changes."""
-        return ReviewResult(
-            run_id=run_id,
-            mr_iid=mr.iid,
-            project_id=mr.project_id,
-            created_at=datetime.now(UTC),
-            summary=ReviewSummary(
-                executive_summary="No changes to review.",
-                risk_level=Severity.INFO,
-                can_merge=True,
-                blocking_issues_count=0,
-                total_findings_count=0,
-                recommendations=[],
-            ),
-            file_findings=[],
-            cross_file_issues=[],
-            inline_comments=[],
-        )
-
-    def _complete_run(
-        self,
-        run: ReviewRun,
-        result: ReviewResult,
-        metrics: RunMetrics,
-    ) -> ReviewRun:
+    def _complete_run(self, run: ReviewRun, result: ReviewResult, metrics: RunMetrics) -> ReviewRun:
         """Mark run as completed."""
         run.status = ReviewRunStatus.COMPLETED
         run.completed_at = datetime.now(UTC)

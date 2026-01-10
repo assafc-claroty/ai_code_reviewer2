@@ -161,7 +161,7 @@ class ModelClient(ABC):
         ...
 
     @abstractmethod
-    async def generate_streaming(
+    def generate_streaming(
         self,
         prompt: AssembledPrompt,
         config: GenerationConfig | None = None,

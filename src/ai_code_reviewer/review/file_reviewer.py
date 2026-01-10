@@ -3,9 +3,11 @@
 from dataclasses import dataclass
 
 import structlog
+import structlog.stdlib
 
 from ai_code_reviewer.llm.base import (
     ContextLengthError,
+    GenerationResult,
     ModelClient,
     ModelError,
     RateLimitError,
@@ -55,85 +57,78 @@ class FileReviewer:
         context_artifact: ContextArtifact,
         project_id: str | None = None,
     ) -> FileReviewResult:
-        """Review a single file.
-
-        Args:
-            file_context: The file to review
-            context_artifact: Full context artifact
-            project_id: Optional project ID for project-specific prompts
-
-        Returns:
-            Review result with findings
-        """
-        log = self._logger.bind(
-            file=file_context.path,
-            language=file_context.language,
-        )
-
+        """Review a single file."""
+        log = self._logger.bind(file=file_context.path, language=file_context.language)
         log.debug("Reviewing file")
 
-        # Assemble prompt
         prompt = self._assembler.assemble_file_review_prompt(
-            file_context=file_context,
-            context_artifact=context_artifact,
-            project_id=project_id,
+            file_context=file_context, context_artifact=context_artifact, project_id=project_id
         )
 
-        # Call LLM
         try:
-            result = await self._model.generate(
-                prompt=prompt,
-                output_schema=FileReviewOutput,
-            )
+            result = await self._model.generate(prompt=prompt, output_schema=FileReviewOutput)
+            return self._build_result(file_context, result, log)
+        except (SchemaValidationError, ContextLengthError) as e:
+            return self._handle_recoverable_error(e, log)
+        except RateLimitError:
+            raise
+        except ModelError as e:
+            return self._handle_model_error(e, log)
 
-            # Update file path in findings (LLM might not include it)
-            findings = []
-            for finding in result.content.findings:
-                # Create new finding with correct file path
-                findings.append(
-                    FileFinding(
-                        file_path=file_context.path,
-                        line_start=finding.line_start,
-                        line_end=finding.line_end,
-                        severity=finding.severity,
-                        category=finding.category,
-                        message=finding.message,
-                        suggestion=finding.suggestion,
-                        code_snippet=finding.code_snippet,
-                        is_blocking=finding.is_blocking,
-                    )
-                )
+    def _build_result(
+        self,
+        file_context: FileContext,
+        result: GenerationResult[FileReviewOutput],
+        log: "structlog.stdlib.BoundLogger",
+    ) -> FileReviewResult:
+        """Build review result from LLM response."""
+        findings = [self._map_finding(f, file_context.path) for f in result.content.findings]
 
-            log.debug(
-                "File review complete",
-                findings=len(findings),
-                tokens=result.usage.total_tokens,
-            )
+        log.debug("File review complete", findings=len(findings), tokens=result.usage.total_tokens)
 
-            return FileReviewResult(
-                findings=findings,
-                input_tokens=result.usage.input_tokens,
-                output_tokens=result.usage.output_tokens,
-            )
+        return FileReviewResult(
+            findings=findings,
+            input_tokens=result.usage.input_tokens,
+            output_tokens=result.usage.output_tokens,
+        )
 
-        except SchemaValidationError as e:
-            # LLM output didn't match expected schema - skip this file
+    def _map_finding(self, finding: FileFinding, file_path: str) -> FileFinding:
+        """Map LLM finding to domain model with correct file path."""
+        return FileFinding(
+            file_path=file_path,
+            line_start=finding.line_start,
+            line_end=finding.line_end,
+            severity=finding.severity,
+            category=finding.category,
+            message=finding.message,
+            suggestion=finding.suggestion,
+            code_snippet=finding.code_snippet,
+            is_blocking=finding.is_blocking,
+        )
+
+    def _handle_recoverable_error(
+        self,
+        error: SchemaValidationError | ContextLengthError,
+        log: "structlog.stdlib.BoundLogger",
+    ) -> FileReviewResult:
+        """Handle errors that should skip the file without failing."""
+        if isinstance(error, SchemaValidationError):
             log.warning(
                 "LLM output validation failed",
-                error=str(e),
-                raw_output=e.raw_output[:500] if e.raw_output else None,
+                error=str(error),
+                raw_output=error.raw_output[:500] if error.raw_output else None,
             )
-            return FileReviewResult(findings=[], input_tokens=0, output_tokens=0)
-        except RateLimitError:
-            # Let rate limit bubble up for retry at higher level
-            raise
-        except ContextLengthError as e:
-            # File too large for context window - skip with warning
-            log.warning("File too large for context", error=str(e))
-            return FileReviewResult(findings=[], input_tokens=0, output_tokens=0)
-        except ModelError as e:
-            if e.is_retryable:
-                # Let orchestrator handle retry logic
-                raise
-            log.error("Unretryable model error", error=str(e))
-            return FileReviewResult(findings=[], input_tokens=0, output_tokens=0)
+        else:
+            log.warning("File too large for context", error=str(error))
+        return FileReviewResult(findings=[], input_tokens=0, output_tokens=0)
+
+    def _handle_model_error(
+        self,
+        error: ModelError,
+        log: "structlog.stdlib.BoundLogger",
+    ) -> FileReviewResult:
+        """Handle model errors - re-raise if retryable, skip otherwise."""
+        if error.is_retryable:
+            raise error
+        log.error("Unretryable model error", error=str(error))
+        return FileReviewResult(findings=[], input_tokens=0, output_tokens=0)
