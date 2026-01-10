@@ -9,9 +9,9 @@ from typing import TYPE_CHECKING
 import structlog
 
 from ai_code_reviewer.config import Settings, get_settings
+from ai_code_reviewer.schemas.mr import ReviewRequest
 
 if TYPE_CHECKING:
-    from ai_code_reviewer.schemas.mr import ReviewRequest
     from ai_code_reviewer.schemas.review import ReviewRun
 from ai_code_reviewer.llm.base import ModelClient
 from ai_code_reviewer.llm.factory import create_model_client
@@ -107,9 +107,7 @@ class ReviewServiceFactory:
 
         # Create formatter and metrics
         formatter = create_formatter()
-        metrics_aggregator = create_metrics_aggregator(
-            model_name=model_client.model_name
-        )
+        metrics_aggregator = create_metrics_aggregator(model_name=model_client.model_name)
 
         return ReviewServiceComponents(
             context_fetcher=gitlab_client,
@@ -191,3 +189,24 @@ class ReviewServiceFactory:
 
         finally:
             await components.close()
+
+
+async def schedule_review(request: ReviewRequest) -> None:
+    """Schedule a review (called from webhook handler).
+
+    This is a simple implementation that runs synchronously.
+    In production, this would push to a task queue.
+
+    Uses ReviewServiceFactory for clean dependency injection.
+
+    Args:
+        request: Review request from webhook
+    """
+    log = logger.bind(
+        project_id=request.project_id,
+        mr_iid=request.mr_iid,
+    )
+
+    log.info("Executing scheduled review")
+
+    await ReviewServiceFactory.create_and_run_gitlab_review(request)

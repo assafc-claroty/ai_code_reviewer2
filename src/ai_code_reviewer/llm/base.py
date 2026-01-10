@@ -118,7 +118,6 @@ class ModelClient(ABC):
     @abstractmethod
     def model_name(self) -> str:
         """Get the model name."""
-        ...
 
     @abstractmethod
     async def generate(
@@ -141,7 +140,6 @@ class ModelClient(ABC):
             ModelError: If generation fails
             ValidationError: If output doesn't match schema
         """
-        ...
 
     @abstractmethod
     async def generate_text(
@@ -158,7 +156,6 @@ class ModelClient(ABC):
         Returns:
             TextGenerationResult containing the text output
         """
-        ...
 
     @abstractmethod
     def generate_streaming(
@@ -175,7 +172,6 @@ class ModelClient(ABC):
         Yields:
             Text chunks as they are generated
         """
-        ...
 
     @abstractmethod
     async def count_tokens(self, text: str) -> int:
@@ -187,7 +183,6 @@ class ModelClient(ABC):
         Returns:
             Number of tokens
         """
-        ...
 
     async def __aenter__(self) -> "ModelClient":
         """Async context manager entry."""
@@ -195,9 +190,9 @@ class ModelClient(ABC):
 
     async def __aexit__(
         self,
-        exc_type: type[BaseException] | None,
-        exc_val: BaseException | None,
-        exc_tb: Any,
+        _exc_type: type[BaseException] | None,
+        _exc_val: BaseException | None,
+        _exc_tb: Any,
     ) -> None:
         """Async context manager exit."""
         await self.close()

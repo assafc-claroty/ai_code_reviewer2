@@ -1,0 +1,51 @@
+# Codecov Configuration
+# https://docs.codecov.com/docs/codecov-yaml
+
+coverage:
+  # Coverage targets
+  status:
+    project:
+      default:
+        # Match fail_under in pyproject.toml
+        target: 80%
+        threshold: 2%
+        # Informational: won't block PRs on minor coverage drops
+        informational: false
+    patch:
+      default:
+        # New code should maintain coverage standards
+        target: 80%
+        threshold: 5%
+        informational: true
+
+  # Round coverage to 2 decimal places
+  precision: 2
+  round: nearest
+
+  # How coverage is compared
+  range: "70...100"
+
+# Comment settings for PRs
+comment:
+  layout: "header, diff, flags, files"
+  behavior: default
+  require_changes: true
+  require_base: false
+  require_head: true
+
+# Flags for different test types
+flags:
+  unittests:
+    paths:
+      - src/ai_code_reviewer/
+    carryforward: true
+
+# Ignore certain paths
+ignore:
+  - "tests/**/*"
+  - "**/__pycache__/**"
+  - "**/conftest.py"
+
+# GitHub checks integration
+github_checks:
+  annotations: true

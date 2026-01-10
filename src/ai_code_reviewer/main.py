@@ -52,6 +52,7 @@ def create_app() -> FastAPI:
 
         # Load prompts
         from ai_code_reviewer.prompts.store import PromptStore
+
         store = PromptStore(settings.prompts_dir)
         store.load_all()
         logger.info("Prompts loaded", count=len(store.list_prompts()))

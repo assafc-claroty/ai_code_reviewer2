@@ -27,7 +27,8 @@ class PromptAssembler:
             store: The prompt store to use
         """
         self._store = store
-        self._jinja_env = jinja2.Environment(
+        # Autoescape disabled: templates generate LLM prompts (plain text), not HTML
+        self._jinja_env = jinja2.Environment(  # nosec B701
             loader=jinja2.BaseLoader(),
             autoescape=False,
             trim_blocks=True,
@@ -178,7 +179,9 @@ class PromptAssembler:
             if path_prefix and prompt.path_overrides:
                 for prefix, override in prompt.path_overrides.items():
                     if path_prefix.startswith(prefix) and override.extra_rules:
-                        sections.append(f"\n## Path-Specific Rules ({prefix})\n{override.extra_rules}")
+                        sections.append(
+                            f"\n## Path-Specific Rules ({prefix})\n{override.extra_rules}"
+                        )
 
         return "\n\n".join(sections)
 

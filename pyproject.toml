@@ -53,7 +53,9 @@ dev = [
     "black>=24.10.0",
     "pylint>=3.3.0",
     "vulture>=2.14",
-    "bandit>=1.8.0",
+    "bandit[toml]>=1.8.0",
+    "shellcheck-py>=0.10.0",
+    "pre-commit>=4.0.0",
     "respx>=0.21.0",
     "polyfactory>=2.17.0",
     "types-pyyaml>=6.0.0",
@@ -86,7 +88,9 @@ dev = [
     "black>=24.10.0",
     "pylint>=3.3.0",
     "vulture>=2.14",
-    "bandit>=1.8.0",
+    "bandit[toml]>=1.8.0",
+    "shellcheck-py>=0.10.0",
+    "pre-commit>=4.0.0",
     "respx>=0.21.0",
     "polyfactory>=2.17.0",
     "types-pyyaml>=6.0.0",
@@ -142,9 +146,15 @@ plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
 module = [
+    "google.*",
     "google.generativeai.*",
     "google.cloud.*",
     "arq.*",
+    "prometheus_client.*",
+    "pydantic_settings.*",
+    "vertexai.*",
+    "rich.*",
+    "uvicorn.*",
 ]
 ignore_missing_imports = true
 
@@ -157,7 +167,7 @@ warn_required_dynamic_aliases = true
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
-addopts = "-v --tb=short"
+addopts = "-v --tb=short -n auto"
 filterwarnings = [
     "ignore::DeprecationWarning",
 ]
@@ -186,3 +196,74 @@ skips = ["B101"]  # assert_used
 min_confidence = 80
 paths = ["src/ai_code_reviewer"]
 exclude = ["tests/"]
+
+# =============================================================================
+# Pylint Configuration
+# =============================================================================
+[tool.pylint.main]
+# Use multiple processes for faster linting
+jobs = 0
+# Only check source code
+source-roots = ["src"]
+# Minimum Python version
+py-version = "3.13"
+
+[tool.pylint.messages_control]
+# Moderate strictness: disable only the most noisy checks
+disable = [
+    "missing-module-docstring",      # C0114: Module docstrings not always needed
+    "missing-class-docstring",       # C0115: Allow dataclasses without docstrings
+    "too-few-public-methods",        # R0903: Allow small classes (e.g., Pydantic models)
+    "too-many-instance-attributes",  # R0902: Complex domain models may need many attrs
+    "too-many-arguments",            # R0913: Factory functions may need many params
+    "too-many-positional-arguments", # R0917: Allow many positional args
+    "duplicate-code",                # R0801: Similar code patterns are sometimes OK
+    "fixme",                         # W0511: Allow TODO/FIXME comments
+    "line-too-long",                 # C0301: Handled by black/ruff
+    "wrong-import-order",            # C0411: Handled by ruff/isort
+    "ungrouped-imports",             # C0412: Handled by ruff/isort
+    "import-outside-toplevel",       # C0415: Intentional for lazy loading in CLI/factories
+    "wrong-import-position",         # C0413: Handled by ruff/isort
+    "redefined-outer-name",          # W0621: Common pattern with fixtures and Click
+    "no-value-for-parameter",        # E1120: False positive with Click decorators
+    "broad-exception-caught",        # W0718: Acceptable for top-level error handlers
+    "unnecessary-ellipsis",          # W2301: Protocols need ellipsis for stub methods
+    "invalid-overridden-method",     # W0236: False positive with async overrides
+]
+
+[tool.pylint.format]
+# Match black/ruff line length
+max-line-length = 100
+
+[tool.pylint.basic]
+# Allow common short variable names
+good-names = ["i", "j", "k", "v", "x", "y", "n", "f", "db", "id", "pk", "mr", "pr", "fs", "ex", "_"]
+# Naming styles
+argument-naming-style = "snake_case"
+attr-naming-style = "snake_case"
+class-naming-style = "PascalCase"
+const-naming-style = "UPPER_CASE"
+function-naming-style = "snake_case"
+method-naming-style = "snake_case"
+module-naming-style = "snake_case"
+variable-naming-style = "snake_case"
+
+[tool.pylint.design]
+# Allow reasonable complexity
+max-args = 10
+max-locals = 20
+max-returns = 8
+max-branches = 15
+max-statements = 60
+max-attributes = 15
+max-public-methods = 25
+
+[tool.pylint.similarities]
+# Ignore imports when checking for duplicates
+ignore-imports = true
+# Minimum lines for duplicate check
+min-similarity-lines = 6
+
+[tool.pylint.typecheck]
+# Generated members that pylint can't detect
+generated-members = ["pydantic.*"]

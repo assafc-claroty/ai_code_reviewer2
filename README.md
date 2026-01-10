@@ -94,6 +94,7 @@ docker-compose logs -f app
 5. Save and test
 
 When a merge request is opened, updated, or reopened, the agent will automatically:
+
 1. Fetch the MR diff and changed files
 2. Build context from the repository
 3. Review each file with language-specific prompts
@@ -145,7 +146,7 @@ curl -X POST http://localhost:8000/api/v1/review \
 
 ## Architecture
 
-```
+```text
 ┌─────────────────────────────────────────────────────────────────┐
 │                      Webhook Receiver                            │
 │                    (GitLab / GitHub)                             │
@@ -184,7 +185,7 @@ curl -X POST http://localhost:8000/api/v1/review \
 
 Prompts are YAML files organized hierarchically:
 
-```
+```text
 prompts/
 ├── global/
 │   ├── base.yaml           # Global review principles
@@ -203,7 +204,7 @@ prompts/
 
 ### Prompt Hierarchy
 
-```
+```text
 ┌─────────────────────────────────────────────────────┐
 │                  GLOBAL BASE PROMPT                 │
 │  (Organization standards, universal rules, tone)    │
@@ -248,7 +249,7 @@ checks:
     pattern: "except:"
     severity: high
     message: "Bare except catches SystemExit and KeyboardInterrupt"
-  
+
   - id: no_eval
     pattern: "eval\\("
     severity: critical
@@ -271,11 +272,11 @@ extends: global_base
 
 context_injection: |
   ## Project: your-project
-  
+
   ### Architecture
   - Monorepo with backend (Python) and frontend (React)
   - PostgreSQL database, Redis cache
-  
+
   ### Conventions
   - All functions require docstrings
   - No print() in production code
@@ -291,10 +292,37 @@ path_overrides:
 
 ## Development
 
+### Setting Up Pre-commit Hooks
+
+This project uses [pre-commit](https://pre-commit.com/) to run quality checks before each commit.
+The same checks run in CI, ensuring consistency between local development and the pipeline.
+
+```bash
+# Install dependencies (includes pre-commit)
+pdm install --dev
+
+# Install the git hooks
+pdm run pre-commit install
+
+# Run all hooks manually (useful before pushing)
+pdm run pre-commit run --all-files
+```
+
+The pre-commit hooks include:
+
+- **black** - Code formatting
+- **ruff** - Fast Python linting and import sorting
+- **mypy** - Static type checking
+- **pylint** - Advanced static analysis
+- **bandit** - Security vulnerability scanning
+- **vulture** - Dead code detection
+- **shellcheck** - Shell script linting
+- **markdownlint** - Markdown linting
+
 ### Running Tests
 
 ```bash
-# Run all tests
+# Run all tests (uses pytest-xdist for parallel execution)
 pdm run pytest
 
 # With coverage report
@@ -305,9 +333,14 @@ pdm run pytest tests/unit/test_prompts.py -v
 
 # Run integration tests (requires API keys)
 GITLAB_TOKEN=xxx GEMINI_API_KEY=xxx pdm run pytest tests/integration/ -v
+
+# Run tests without parallelization (for debugging)
+pdm run pytest -n 0 -v
 ```
 
 ### Code Quality
+
+All quality checks are also available individually:
 
 ```bash
 # Formatting
@@ -322,7 +355,7 @@ pdm run pylint src/ai_code_reviewer
 pdm run mypy src/ai_code_reviewer
 
 # Security scan
-pdm run bandit -r src/ai_code_reviewer
+pdm run bandit -c pyproject.toml -r src/ai_code_reviewer
 
 # Dead code detection
 pdm run vulture src/ai_code_reviewer
@@ -330,7 +363,7 @@ pdm run vulture src/ai_code_reviewer
 
 ### Project Structure
 
-```
+```text
 ai-code-reviewer/
 ├── src/ai_code_reviewer/
 │   ├── api/              # FastAPI routes and webhooks
@@ -383,19 +416,23 @@ ai-code-reviewer/
 
 ### Common Issues
 
-**"GEMINI_API_KEY not configured"**
+#### GEMINI_API_KEY not configured
+
 - Ensure `GEMINI_API_KEY` is set in your `.env` file
 - Verify the key is valid at [AI Studio](https://aistudio.google.com/)
 
-**"GitLab API error: 401"**
+#### GitLab API error: 401
+
 - Check that `GITLAB_TOKEN` has `api` scope
 - Verify the token hasn't expired
 
-**"Rate limit exceeded"**
+#### Rate limit exceeded
+
 - The agent automatically retries with exponential backoff
 - Consider using Vertex AI for higher rate limits
 
-**Webhook not triggering reviews**
+#### Webhook not triggering reviews
+
 - Verify webhook URL is accessible from GitLab
 - Check `GITLAB_WEBHOOK_SECRET` matches
 - Ensure "Merge request events" is selected
@@ -407,6 +444,52 @@ Enable verbose logging:
 ```bash
 DEBUG=true LOG_LEVEL=DEBUG pdm run ai-code-reviewer server
 ```
+
+## CI/CD
+
+This project uses GitHub Actions for continuous integration. The pipeline runs on every push and pull request.
+
+### Pipeline Jobs
+
+| Job | Description |
+|-----|-------------|
+| **lint** | Runs all pre-commit hooks (black, ruff, mypy, pylint, bandit, vulture, shellcheck, markdownlint) |
+| **test** | Runs pytest with coverage, uploads to Codecov |
+| **build** | Builds the Python package |
+
+### Coverage
+
+Code coverage is tracked via [Codecov](https://codecov.io). The minimum coverage threshold is 80%.
+
+### Dependency Updates
+
+[Dependabot](https://docs.github.com/en/code-security/dependabot) is configured to automatically create PRs for:
+
+- Python dependencies (weekly)
+- GitHub Actions (weekly)
+- Docker base images (weekly)
+
+### Branch Protection Rules (Recommended)
+
+For the `main` branch, we recommend enabling these protection rules in GitHub:
+
+| Rule | Recommended Setting | Rationale |
+|------|---------------------|-----------|
+| **Require pull request reviews** | 1 approval minimum | Ensures code review before merging |
+| **Require status checks to pass** | `lint`, `test` | Prevents merging broken code |
+| **Require branches to be up to date** | Enabled | Ensures CI runs on latest changes |
+| **Require conversation resolution** | Enabled | All review comments must be addressed |
+| **Include administrators** | Enabled | Admins follow the same rules |
+| **Allow force pushes** | Disabled | Preserves commit history |
+| **Allow deletions** | Disabled | Prevents accidental branch deletion |
+
+To configure these rules:
+
+1. Go to **Settings → Branches** in your GitHub repository
+2. Click **Add rule** under "Branch protection rules"
+3. Enter `main` as the branch name pattern
+4. Enable the settings listed above
+5. Click **Create** or **Save changes**
 
 ## Roadmap
 

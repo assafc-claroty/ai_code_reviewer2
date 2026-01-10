@@ -1,8 +1,7 @@
 """Pytest configuration and shared fixtures."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
@@ -77,7 +76,7 @@ def sample_diff_refs() -> DiffRefs:
 @pytest.fixture
 def sample_merge_request(sample_author: Author, sample_diff_refs: DiffRefs) -> MergeRequest:
     """Create a sample merge request."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     return MergeRequest(
         id=12345,
         iid=123,
@@ -186,7 +185,7 @@ def sample_review_result(
         run_id="run_test_123",
         mr_iid=123,
         project_id=456,
-        created_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),
         summary=sample_review_summary,
         file_findings=[sample_file_finding],
         cross_file_issues=[],
@@ -197,7 +196,7 @@ def sample_review_result(
 @pytest.fixture
 def sample_review_run(sample_review_result: ReviewResult) -> ReviewRun:
     """Create a sample review run."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     return ReviewRun(
         run_id="run_test_123",
         mr_iid=123,
@@ -242,7 +241,7 @@ def sample_context_artifact(sample_file_context: FileContext) -> ContextArtifact
     return ContextArtifact(
         artifact_id="ctx_test_123",
         run_id="run_test_123",
-        created_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),
         mr_metadata=MRMetadataContext(
             title="Add user authentication",
             description="Implements JWT-based authentication",
@@ -326,12 +325,12 @@ def mock_model_client() -> AsyncMock:
 def temp_prompts_dir(tmp_path: Path) -> Path:
     """Create a temporary prompts directory with test prompts."""
     prompts_dir = tmp_path / "prompts"
-    
+
     # Create directory structure
     (prompts_dir / "global").mkdir(parents=True)
     (prompts_dir / "languages").mkdir(parents=True)
     (prompts_dir / "projects").mkdir(parents=True)
-    
+
     # Create base prompt
     base_prompt = """
 version: "1.0"
@@ -354,7 +353,7 @@ defaults:
     - security
 """
     (prompts_dir / "global" / "base.yaml").write_text(base_prompt)
-    
+
     # Create Python language prompt
     python_prompt = """
 version: "1.0"
@@ -376,7 +375,7 @@ checks:
     message: "Bare except catches SystemExit"
 """
     (prompts_dir / "languages" / "python.yaml").write_text(python_prompt)
-    
+
     # Create synthesis prompt
     synthesis_prompt = """
 version: "1.0"
@@ -392,7 +391,7 @@ parameters:
   max_output_tokens: 4096
 """
     (prompts_dir / "global" / "synthesis.yaml").write_text(synthesis_prompt)
-    
+
     return prompts_dir
 
 

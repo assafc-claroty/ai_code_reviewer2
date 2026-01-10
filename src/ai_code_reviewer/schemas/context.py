@@ -10,30 +10,16 @@ class ContextConfig(BaseModel):
 
     model_config = ConfigDict(strict=True)
 
-    max_tokens: int = Field(
-        default=100000, ge=1000, description="Maximum tokens for context"
-    )
-    max_related_files: int = Field(
-        default=20, ge=0, description="Maximum related files to include"
-    )
-    include_readme: bool = Field(
-        default=True, description="Include README in context"
-    )
-    include_contributing: bool = Field(
-        default=True, description="Include CONTRIBUTING guide"
-    )
-    include_style_guides: bool = Field(
-        default=True, description="Include style guide files"
-    )
-    summarize_large_files: bool = Field(
-        default=True, description="Summarize files over threshold"
-    )
+    max_tokens: int = Field(default=100000, ge=1000, description="Maximum tokens for context")
+    max_related_files: int = Field(default=20, ge=0, description="Maximum related files to include")
+    include_readme: bool = Field(default=True, description="Include README in context")
+    include_contributing: bool = Field(default=True, description="Include CONTRIBUTING guide")
+    include_style_guides: bool = Field(default=True, description="Include style guide files")
+    summarize_large_files: bool = Field(default=True, description="Summarize files over threshold")
     large_file_threshold_lines: int = Field(
         default=500, ge=100, description="Lines threshold for summarization"
     )
-    include_tests: bool = Field(
-        default=True, description="Include test files for changed code"
-    )
+    include_tests: bool = Field(default=True, description="Include test files for changed code")
     include_imports: bool = Field(
         default=True, description="Include direct imports of changed files"
     )
@@ -70,12 +56,8 @@ class RepoContext(BaseModel):
     model_config = ConfigDict(strict=True)
 
     readme: str | None = Field(default=None, description="README content")
-    contributing: str | None = Field(
-        default=None, description="CONTRIBUTING content"
-    )
-    style_guides: list[FileContext] = Field(
-        default_factory=list, description="Style guide files"
-    )
+    contributing: str | None = Field(default=None, description="CONTRIBUTING content")
+    style_guides: list[FileContext] = Field(default_factory=list, description="Style guide files")
     architecture_docs: list[FileContext] = Field(
         default_factory=list, description="Architecture documentation"
     )
@@ -86,18 +68,12 @@ class RelatedContext(BaseModel):
 
     model_config = ConfigDict(strict=True)
 
-    imports: list[FileContext] = Field(
-        default_factory=list, description="Imported files"
-    )
-    tests: list[FileContext] = Field(
-        default_factory=list, description="Related test files"
-    )
+    imports: list[FileContext] = Field(default_factory=list, description="Imported files")
+    tests: list[FileContext] = Field(default_factory=list, description="Related test files")
     interfaces: list[FileContext] = Field(
         default_factory=list, description="Interface/type definitions"
     )
-    models: list[FileContext] = Field(
-        default_factory=list, description="Database models"
-    )
+    models: list[FileContext] = Field(default_factory=list, description="Database models")
 
 
 class MRMetadataContext(BaseModel):
@@ -126,12 +102,8 @@ class ContextArtifact(BaseModel):
     repo_context: RepoContext = Field(description="Repository context")
     related_context: RelatedContext = Field(description="Related files context")
     total_tokens: int = Field(ge=0, description="Total token count")
-    summarization_applied: bool = Field(
-        default=False, description="Was summarization applied"
-    )
-    storage_path: str | None = Field(
-        default=None, description="Path to full artifact on disk"
-    )
+    summarization_applied: bool = Field(default=False, description="Was summarization applied")
+    storage_path: str | None = Field(default=None, description="Path to full artifact on disk")
 
 
 class LanguageInfo(BaseModel):
@@ -152,12 +124,6 @@ class ContextSummary(BaseModel):
 
     total_files: int = Field(ge=0, description="Total files in context")
     total_tokens: int = Field(ge=0, description="Total tokens")
-    languages: list[LanguageInfo] = Field(
-        default_factory=list, description="Languages detected"
-    )
-    summarization_applied: bool = Field(
-        default=False, description="Was summarization needed"
-    )
-    truncation_applied: bool = Field(
-        default=False, description="Was truncation needed"
-    )
+    languages: list[LanguageInfo] = Field(default_factory=list, description="Languages detected")
+    summarization_applied: bool = Field(default=False, description="Was summarization needed")
+    truncation_applied: bool = Field(default=False, description="Was truncation needed")

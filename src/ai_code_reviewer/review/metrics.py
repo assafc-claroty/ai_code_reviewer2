@@ -46,9 +46,7 @@ class MetricsAggregator:
         Args:
             model_name: Model name for cost estimation (uses default if not found)
         """
-        self._pricing = self.MODEL_PRICING.get(
-            model_name or "", self.DEFAULT_PRICING
-        )
+        self._pricing = self.MODEL_PRICING.get(model_name or "", self.DEFAULT_PRICING)
 
     def aggregate(
         self,

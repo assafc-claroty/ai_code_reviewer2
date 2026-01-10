@@ -41,18 +41,12 @@ class FileFinding(BaseModel):
     line_end: int = Field(ge=1, description="Ending line number")
     severity: Severity = Field(description="Severity level of the finding")
     category: Category = Field(description="Category of the finding")
-    message: str = Field(
-        min_length=1, max_length=2000, description="Description of the issue"
-    )
-    suggestion: str | None = Field(
-        default=None, max_length=2000, description="Suggested fix"
-    )
+    message: str = Field(min_length=1, max_length=2000, description="Description of the issue")
+    suggestion: str | None = Field(default=None, max_length=2000, description="Suggested fix")
     code_snippet: str | None = Field(
         default=None, max_length=500, description="Relevant code snippet"
     )
-    is_blocking: bool = Field(
-        default=False, description="Whether this blocks merge"
-    )
+    is_blocking: bool = Field(default=False, description="Whether this blocks merge")
 
 
 class CrossFileIssue(BaseModel):
@@ -72,16 +66,12 @@ class ReviewSummary(BaseModel):
 
     model_config = ConfigDict(strict=True, frozen=True)
 
-    executive_summary: str = Field(
-        max_length=1000, description="2-3 sentence executive summary"
-    )
+    executive_summary: str = Field(max_length=1000, description="2-3 sentence executive summary")
     risk_level: Severity = Field(description="Overall risk level")
     can_merge: bool = Field(description="Whether MR can be merged")
     blocking_issues_count: int = Field(ge=0, description="Number of blocking issues")
     total_findings_count: int = Field(ge=0, description="Total number of findings")
-    recommendations: list[str] = Field(
-        default_factory=list, description="Recommended actions"
-    )
+    recommendations: list[str] = Field(default_factory=list, description="Recommended actions")
 
 
 class InlineComment(BaseModel):
@@ -105,9 +95,7 @@ class ReviewResult(BaseModel):
     project_id: int = Field(description="Project/repository ID")
     created_at: datetime = Field(description="When the review was created")
     summary: ReviewSummary = Field(description="Review summary")
-    file_findings: list[FileFinding] = Field(
-        default_factory=list, description="Per-file findings"
-    )
+    file_findings: list[FileFinding] = Field(default_factory=list, description="Per-file findings")
     cross_file_issues: list[CrossFileIssue] = Field(
         default_factory=list, description="Cross-file issues"
     )
@@ -161,15 +149,11 @@ class ReviewRun(BaseModel):
     trigger: ReviewTrigger = Field(description="What triggered this review")
     status: ReviewRunStatus = Field(description="Current status of the run")
     created_at: datetime = Field(description="When the run was created")
-    completed_at: datetime | None = Field(
-        default=None, description="When the run completed"
-    )
+    completed_at: datetime | None = Field(default=None, description="When the run completed")
     prompt_versions: dict[str, str] = Field(
         default_factory=dict, description="Prompt ID to version mapping"
     )
-    context_artifact_id: str | None = Field(
-        default=None, description="ID of the context artifact"
-    )
+    context_artifact_id: str | None = Field(default=None, description="ID of the context artifact")
     result: ReviewResult | None = Field(default=None, description="Review result")
     error: str | None = Field(default=None, description="Error message if failed")
     metrics: RunMetrics | None = Field(default=None, description="Run metrics")
@@ -181,9 +165,7 @@ class FileReviewOutput(BaseModel):
 
     model_config = ConfigDict(strict=True)
 
-    findings: list[FileFinding] = Field(
-        default_factory=list, description="Findings for this file"
-    )
+    findings: list[FileFinding] = Field(default_factory=list, description="Findings for this file")
 
 
 class SynthesisOutput(BaseModel):
@@ -197,6 +179,4 @@ class SynthesisOutput(BaseModel):
     cross_file_issues: list[CrossFileIssue] = Field(
         default_factory=list, description="Cross-file issues identified"
     )
-    recommendations: list[str] = Field(
-        default_factory=list, description="Recommended actions"
-    )
+    recommendations: list[str] = Field(default_factory=list, description="Recommended actions")

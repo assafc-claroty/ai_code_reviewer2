@@ -36,9 +36,7 @@ class SecretRedactor:
         Args:
             patterns: List of regex patterns for secret detection
         """
-        self._patterns = [
-            re.compile(p) for p in (patterns or DEFAULT_SECRET_PATTERNS)
-        ]
+        self._patterns = [re.compile(p) for p in (patterns or DEFAULT_SECRET_PATTERNS)]
         self._logger = logger.bind(component="SecretRedactor")
 
     def redact(self, text: str) -> str:
@@ -81,7 +79,7 @@ class SecretRedactor:
         Returns:
             Dictionary with secrets redacted
         """
-        result = {}
+        result: dict[str, Any] = {}
 
         for key, value in data.items():
             if isinstance(value, str):
@@ -89,15 +87,29 @@ class SecretRedactor:
             elif isinstance(value, dict):
                 result[key] = self.redact_dict(value)
             elif isinstance(value, list):
-                result[key] = [
-                    self.redact(v) if isinstance(v, str)
-                    else self.redact_dict(v) if isinstance(v, dict)
-                    else v
-                    for v in value
-                ]
+                result[key] = self._redact_list(value)
             else:
                 result[key] = value
 
+        return result
+
+    def _redact_list(self, items: list[Any]) -> list[Any]:
+        """Redact secrets from list items.
+
+        Args:
+            items: List of items to redact
+
+        Returns:
+            List with secrets redacted
+        """
+        result: list[Any] = []
+        for v in items:
+            if isinstance(v, str):
+                result.append(self.redact(v))
+            elif isinstance(v, dict):
+                result.append(self.redact_dict(v))
+            else:
+                result.append(v)
         return result
 
 

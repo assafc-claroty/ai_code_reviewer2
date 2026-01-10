@@ -7,18 +7,22 @@
 1. **Receive Assignment**: Get notified of GitLab MR assignment
 2. **Check JIRA**: Review RNEW ticket for context, requirements, acceptance criteria
 3. **Checkout Branch Locally**: Pull the author's branch to review locally
+
    ```bash
    git fetch origin
    git checkout {branch-name}
    # Or create local branch tracking remote:
    git checkout -b {branch-name} origin/{branch-name}
    ```
+
 4. **Run Tests Locally**: Verify changes work
+
    ```bash
    make test
    make lint
    make typecheck
    ```
+
 5. **Review Code**: Follow checklist below (read code in IDE or GitLab UI)
 6. **Provide Feedback**: Add comments in GitLab MR (do NOT push any changes)
 7. **Approve or Request Changes**: Use GitLab MR approval system
@@ -27,6 +31,7 @@
 ## Code Review Checklist
 
 ### Architecture & Design
+
 - [ ] Changes align with system architecture
 - [ ] SOLID principles applied (Single Responsibility, Dependency Injection)
 - [ ] Appropriate design patterns used
@@ -35,6 +40,7 @@
 - [ ] Dependencies properly injected, not hardcoded
 
 ### Code Quality
+
 - [ ] Type hints complete and accurate (mypy strict mode)
 - [ ] Pydantic models for data validation at boundaries
 - [ ] Clear, descriptive naming (variables, functions, classes)
@@ -45,6 +51,7 @@
 - [ ] Proper logging at decision points
 
 ### Error Handling & Reliability
+
 - [ ] Exceptions handled explicitly (no bare `except:`)
 - [ ] Error messages are clear and actionable
 - [ ] Proper use of context managers for resources
@@ -53,6 +60,7 @@
 - [ ] Graceful degradation for failures
 
 ### Testing
+
 - [ ] ≥90% test coverage for new/modified code
 - [ ] Unit tests for business logic
 - [ ] Integration tests for database/external APIs
@@ -63,6 +71,7 @@
 - [ ] Fixtures for reusable test data
 
 ### Security
+
 - [ ] No secrets, API keys, or passwords in code
 - [ ] SQL queries use parameterization (no injection risks)
 - [ ] User input validated with Pydantic
@@ -71,6 +80,7 @@
 - [ ] Dependencies are up-to-date (no known vulnerabilities)
 
 ### Performance
+
 - [ ] No obvious bottlenecks (inefficient queries, etc.)
 - [ ] Efficient DuckDB queries with proper indexes
 - [ ] Streamlit caching used appropriately (@st.cache_data, @st.cache_resource)
@@ -79,6 +89,7 @@
 - [ ] DataFrames optimized (select only needed columns)
 
 ### Pipeline Metrics Patterns
+
 - [ ] DuckDB connections managed with context managers
 - [ ] Pydantic models used for data validation at boundaries
 - [ ] Polars operations use lazy evaluation where possible
@@ -87,6 +98,7 @@
 - [ ] Time-series aggregations are correct and efficient
 
 ### Documentation
+
 - [ ] Docstrings (Google style) on all public functions/classes
 - [ ] README updated with new features/changes
 - [ ] API changes documented
@@ -95,6 +107,7 @@
 - [ ] Complex algorithms explained
 
 ### CI/CD & DevOps
+
 - [ ] All GitLab CI/CD pipeline jobs pass
 - [ ] Linting passes (pylint, ruff)
 - [ ] Type checking passes (mypy strict)
@@ -104,6 +117,7 @@
 - [ ] Database migrations included (Alembic)
 
 ### Git Hygiene
+
 - [ ] Commit messages follow format: `RNEW-{id}: {description}`
 - [ ] Branch name follows format: `{type}/RNEW-{id}-{desc}`
 - [ ] No merge commits (rebased on main)
@@ -115,6 +129,7 @@
 ### Providing Constructive Feedback
 
 **DO:**
+
 - Be specific: "This function does too much, consider splitting validation and storage"
 - Explain why: "Using bare `except:` can hide bugs. Specify `except ValueError:`"
 - Suggest alternatives: "Consider using dependency injection here for better testability"
@@ -122,6 +137,7 @@
 - Acknowledge good work: "Great use of Pydantic validation here!"
 
 **DON'T:**
+
 - Be vague: "This doesn't look right"
 - Be dismissive: "This is wrong, rewrite it"
 - Nitpick formatting: (CI/CD should catch this)
@@ -196,6 +212,7 @@ Focus on breaking down complex functions:
 - [ ] **Readability**: Code reads like well-written prose
 
 **Example Decomposition**:
+
 ```python
 # Before: God function (200+ lines)
 def process_data(data):
@@ -257,6 +274,7 @@ make test          # Run test suite with coverage
 ## Common Anti-Patterns to Check
 
 ### 1. God Functions
+
 ```python
 # ❌ BAD: 200+ line function doing everything
 def process_pipeline_batch(pipelines):
@@ -278,6 +296,7 @@ def process_pipeline_batch(pipelines):
 ```
 
 ### 2. Missing Transaction Safety
+
 ```python
 # ❌ BAD: No transaction management
 def register_batch(batch_tag):
@@ -300,6 +319,7 @@ def register_batch(batch_tag):
 ```
 
 ### 3. Path Traversal Vulnerabilities
+
 ```python
 # ❌ BAD: Path validation after resolution
 def validate_path(path):
@@ -317,6 +337,7 @@ def validate_path(path):
 ```
 
 ### 4. Non-Atomic File Writes
+
 ```python
 # ❌ BAD: Direct write (can corrupt on crash)
 def write_output(data, output_path):
@@ -337,6 +358,7 @@ def write_output(data, output_path):
 ```
 
 ### 5. DRY Violations
+
 ```python
 # ❌ BAD: Duplicate table creation logic
 def list_batches():

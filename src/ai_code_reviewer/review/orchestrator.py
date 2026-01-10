@@ -97,7 +97,9 @@ class ReviewOrchestrator:
         except Exception as e:
             return self._handle_review_failure(run, e, log)
 
-    def _create_initial_run(self, run_id: str, request: ReviewRequest, start_time: datetime) -> ReviewRun:
+    def _create_initial_run(
+        self, run_id: str, request: ReviewRequest, start_time: datetime
+    ) -> ReviewRun:
         """Create initial review run record."""
         return ReviewRun(
             run_id=run_id,
@@ -141,9 +143,15 @@ class ReviewOrchestrator:
             run,
             result=self._result_builder.build_empty(run_id, mr),
             metrics=RunMetrics(
-                total_duration_ms=0, context_build_ms=0, llm_call_ms=0, publish_ms=0,
-                input_tokens=0, output_tokens=0, total_cost_usd=0.0,
-                files_reviewed=0, findings_count=0,
+                total_duration_ms=0,
+                context_build_ms=0,
+                llm_call_ms=0,
+                publish_ms=0,
+                input_tokens=0,
+                output_tokens=0,
+                total_cost_usd=0.0,
+                files_reviewed=0,
+                findings_count=0,
             ),
         )
 
@@ -224,12 +232,16 @@ class ReviewOrchestrator:
 
         for file_context in context.diff_context.changed_files:
             log.debug("Reviewing file", file=file_context.path)
-            result = await file_reviewer.review_file(file_context=file_context, context_artifact=context)
+            result = await file_reviewer.review_file(
+                file_context=file_context, context_artifact=context
+            )
             file_results.append(result)
-            file_findings_for_synthesis.append({
-                "file_path": file_context.path,
-                "findings": [f.model_dump() for f in result.findings],
-            })
+            file_findings_for_synthesis.append(
+                {
+                    "file_path": file_context.path,
+                    "findings": [f.model_dump() for f in result.findings],
+                }
+            )
         return file_results, file_findings_for_synthesis
 
     async def _publish_and_measure(
@@ -292,8 +304,10 @@ class ReviewOrchestrator:
                 "head_sha": mr.diff_refs.head_sha,
             }
             await self._publisher.publish_inline_comments(
-                project_id=mr.project_id, mr_iid=mr.iid,
-                comments=result.inline_comments, diff_refs=diff_refs,
+                project_id=mr.project_id,
+                mr_iid=mr.iid,
+                comments=result.inline_comments,
+                diff_refs=diff_refs,
             )
 
     def _complete_run(self, run: ReviewRun, result: ReviewResult, metrics: RunMetrics) -> ReviewRun:
@@ -336,23 +350,3 @@ def create_orchestrator(
         formatter=formatter,
         metrics_aggregator=metrics_aggregator,
     )
-
-
-async def schedule_review(request: ReviewRequest) -> None:
-    """Schedule a review (called from webhook handler).
-
-    This is a simple implementation that runs synchronously.
-    In production, this would push to a task queue.
-
-    Uses ReviewServiceFactory for clean dependency injection.
-    """
-    from ai_code_reviewer.review.factory import ReviewServiceFactory
-
-    log = logger.bind(
-        project_id=request.project_id,
-        mr_iid=request.mr_iid,
-    )
-
-    log.info("Executing scheduled review")
-
-    await ReviewServiceFactory.create_and_run_gitlab_review(request)

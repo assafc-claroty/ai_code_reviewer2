@@ -6,38 +6,38 @@ extends: global_base
 
 context_injection: |
   ## Bash/Shell Script Review Checklist
-  
+
   ### Safety
   - Use `set -euo pipefail` at the start of scripts
   - Quote all variable expansions: `"$var"` not `$var`
   - Use `[[ ]]` for conditionals, not `[ ]`
   - Check command existence before use: `command -v foo >/dev/null`
-  
+
   ### Variables
   - Use `${var}` syntax for clarity in strings
   - Prefer `local` for function variables
   - Use `readonly` for constants
   - Default values: `${var:-default}` or `${var:=default}`
-  
+
   ### Error Handling
   - Check exit codes of important commands
   - Use `trap` for cleanup on exit
   - Provide meaningful error messages to stderr
   - Exit with non-zero status on errors
-  
+
   ### Security
   - Never use `eval` with user input
   - Sanitize inputs used in paths or commands
   - Use full paths for commands in scripts
   - Be careful with `source` and file includes
   - Avoid storing secrets in scripts
-  
+
   ### Portability
   - Specify shell in shebang: `#!/usr/bin/env bash`
   - Avoid bashisms if POSIX compliance is needed
   - Test on target platforms
   - Use portable command options
-  
+
   ### Best Practices
   - Use functions to organize code
   - Add usage/help messages
@@ -50,17 +50,17 @@ checks:
     pattern: "^(?!.*set -[euo])"
     severity: medium
     message: "Script should use 'set -euo pipefail' for safety."
-  
+
   - id: unquoted_var
     pattern: "\\$[a-zA-Z_][a-zA-Z0-9_]*[^\"']"
     severity: medium
     message: "Unquoted variable expansion. Quote variables to prevent word splitting."
-  
+
   - id: no_eval
     pattern: "eval\\s"
     severity: high
     message: "eval is dangerous. Find an alternative approach."
-  
+
   - id: single_bracket
     pattern: "\\[\\s[^\\[]"
     severity: low

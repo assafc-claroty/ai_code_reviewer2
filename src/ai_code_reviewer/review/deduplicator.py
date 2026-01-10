@@ -97,13 +97,15 @@ class CommentDeduplicator:
 
     def _finding_signature(self, finding: FileFinding) -> str:
         """Generate signature for a finding."""
-        content = f"{finding.file_path}:{finding.line_start}:{finding.line_end}:{finding.category.value}"
-        return hashlib.md5(content.encode()).hexdigest()
+        content = (
+            f"{finding.file_path}:{finding.line_start}:{finding.line_end}:{finding.category.value}"
+        )
+        return hashlib.md5(content.encode(), usedforsecurity=False).hexdigest()
 
     def _comment_signature(self, comment: InlineComment) -> str:
         """Generate signature for a comment."""
         content = f"{comment.file_path}:{comment.line}:{comment.finding_id}"
-        return hashlib.md5(content.encode()).hexdigest()[:12]
+        return hashlib.md5(content.encode(), usedforsecurity=False).hexdigest()[:12]
 
 
 def create_deduplicator() -> CommentDeduplicator:

@@ -1,11 +1,9 @@
 """Tests for LLM components."""
 
 import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
 
 from ai_code_reviewer.llm.base import (
     GenerationConfig,
-    GenerationResult,
     ModelError,
     RateLimitError,
     TokenUsage,
@@ -22,7 +20,7 @@ class TestGenerationConfig:
     def test_default_values(self) -> None:
         """Test default configuration values."""
         config = GenerationConfig()
-        
+
         assert config.temperature == 0.1
         assert config.max_output_tokens == 8192
         assert config.top_p == 0.95
@@ -31,15 +29,15 @@ class TestGenerationConfig:
     def test_from_prompt_params(self) -> None:
         """Test creating config from prompt parameters."""
         from ai_code_reviewer.schemas.prompts import PromptParameters
-        
+
         params = PromptParameters(
             temperature=0.5,
             max_output_tokens=4096,
             top_p=0.9,
         )
-        
+
         config = GenerationConfig.from_prompt_params(params)
-        
+
         assert config.temperature == 0.5
         assert config.max_output_tokens == 4096
         assert config.top_p == 0.9
@@ -55,7 +53,7 @@ class TestTokenUsage:
             output_tokens=500,
             total_tokens=1500,
         )
-        
+
         assert usage.input_tokens == 1000
         assert usage.output_tokens == 500
         assert usage.total_tokens == 1500
@@ -67,10 +65,10 @@ class TestTokenUsage:
             output_tokens=100_000,
             total_tokens=1_100_000,
         )
-        
+
         # Gemini 1.5 Flash: $0.075/1M input, $0.30/1M output
         expected_cost = 0.075 + 0.03  # $0.105
-        
+
         assert abs(usage.estimated_cost_usd - expected_cost) < 0.001
 
 
@@ -84,7 +82,7 @@ class TestModelError:
             model="gemini-1.5-flash",
             is_retryable=True,
         )
-        
+
         assert str(error) == "Test error"
         assert error.model == "gemini-1.5-flash"
         assert error.is_retryable is True
@@ -95,7 +93,7 @@ class TestModelError:
             "Rate limit exceeded",
             retry_after_seconds=60,
         )
-        
+
         assert error.is_retryable is True
         assert error.retry_after_seconds == 60
 
@@ -107,14 +105,14 @@ class TestRetryLogic:
         """Test retryable error detection for ModelError."""
         retryable = ModelError("test", is_retryable=True)
         not_retryable = ModelError("test", is_retryable=False)
-        
+
         assert is_retryable_error(retryable) is True
         assert is_retryable_error(not_retryable) is False
 
     def test_is_retryable_error_rate_limit(self) -> None:
         """Test that rate limit errors are always retryable."""
         error = RateLimitError("rate limit")
-        
+
         assert is_retryable_error(error) is True
 
     @pytest.mark.parametrize(
@@ -127,12 +125,10 @@ class TestRetryLogic:
             ("Schema validation failed", False),
         ],
     )
-    def test_is_retryable_error_generic(
-        self, message: str, expected: bool
-    ) -> None:
+    def test_is_retryable_error_generic(self, message: str, expected: bool) -> None:
         """Test retryable detection for generic exceptions."""
         error = Exception(message)
-        
+
         assert is_retryable_error(error) is expected
 
 
@@ -146,10 +142,10 @@ class TestRateLimiter:
             requests_per_minute=60,
             tokens_per_minute=100000,
         )
-        
+
         # Should not block for first request
         await limiter.acquire(estimated_tokens=1000)
-        
+
         # Verify internal state updated
         assert limiter._request_tokens < 60
         assert limiter._token_tokens < 100000

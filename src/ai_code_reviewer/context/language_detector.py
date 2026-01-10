@@ -24,7 +24,6 @@ class LanguageDetector(Protocol):
         Returns:
             Language identifier string (e.g., "python", "javascript")
         """
-        ...
 
 
 class ExtensionBasedLanguageDetector:

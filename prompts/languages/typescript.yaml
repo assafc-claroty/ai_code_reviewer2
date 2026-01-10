@@ -6,41 +6,41 @@ extends: global_base
 
 context_injection: |
   ## TypeScript/JavaScript Review Checklist
-  
+
   ### Type Safety
   - Prefer explicit types over `any` - use `unknown` when type is truly unknown
   - Enable and respect strict null checks
   - Define interfaces for API responses and complex objects
   - Use discriminated unions for type-safe state handling
   - Avoid type assertions (`as`) when possible
-  
+
   ### Async/Await
   - Always handle promise rejections with try/catch or .catch()
   - Use `Promise.all` for concurrent independent operations
   - Use `Promise.allSettled` when failures should be handled individually
   - Avoid callback hell - prefer async/await
   - Be aware of unhandled promise rejections in event handlers
-  
+
   ### Error Handling
   - Always catch errors at appropriate boundaries
   - Provide meaningful error messages
   - Use custom error classes for domain errors
   - Don't swallow errors silently
-  
+
   ### Security
   - Sanitize user input before DOM insertion (XSS prevention)
   - Use parameterized queries for database operations
   - Validate and sanitize API responses before use
   - Be careful with `eval()`, `innerHTML`, `document.write()`
   - Use CSP headers and escape user content
-  
+
   ### React (if applicable)
   - No direct state mutation - use setState/dispatch
   - Keys must be stable and unique (not array index for dynamic lists)
   - Avoid inline function definitions in JSX render (performance)
   - Clean up effects properly with return functions
   - Use memo/useMemo/useCallback appropriately (don't over-optimize)
-  
+
   ### Node.js (if applicable)
   - Handle stream errors
   - Close database connections properly
@@ -52,17 +52,17 @@ checks:
     pattern: ":\\s*any[^\\w]"
     severity: medium
     message: "Avoid 'any' type. Use 'unknown' or define a proper type."
-  
+
   - id: no_console_log
     pattern: "console\\.(log|info|debug)\\("
     severity: low
     message: "Remove console.log statements in production code."
-  
+
   - id: no_eval
     pattern: "eval\\("
     severity: critical
     message: "eval() is a security risk. Find an alternative approach."
-  
+
   - id: no_innerhtml
     pattern: "\\.innerHTML\\s*="
     severity: high

@@ -6,22 +6,22 @@ extends: lang_typescript
 
 context_injection: |
   ## JavaScript-Specific Review Checklist
-  
+
   Note: Most TypeScript guidelines apply. Additional JavaScript-specific items:
-  
+
   ### Type Safety (without TypeScript)
   - Use JSDoc annotations for type documentation
   - Validate inputs at function boundaries
   - Use strict equality (`===` and `!==`)
   - Consider runtime type checking libraries
-  
+
   ### Modern JavaScript
   - Use `const` by default, `let` when needed, avoid `var`
   - Use arrow functions appropriately
   - Use destructuring for cleaner code
   - Use spread operator instead of Object.assign
   - Use template literals for string interpolation
-  
+
   ### Common Pitfalls
   - Be aware of `this` binding in callbacks
   - Avoid prototype pollution
@@ -33,7 +33,7 @@ checks:
     pattern: "\\bvar\\s"
     severity: medium
     message: "Use 'const' or 'let' instead of 'var'."
-  
+
   - id: loose_equality
     pattern: "[^!=]==[^=]|[^!]!=[^=]"
     severity: low

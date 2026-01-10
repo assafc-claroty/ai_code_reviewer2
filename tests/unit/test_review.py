@@ -1,15 +1,14 @@
 """Tests for review components."""
 
 import pytest
-from datetime import datetime, timezone
 
+from ai_code_reviewer.review.deduplicator import CommentDeduplicator
 from ai_code_reviewer.schemas.review import (
     Category,
     FileFinding,
     ReviewSummary,
     Severity,
 )
-from ai_code_reviewer.review.deduplicator import CommentDeduplicator
 
 
 class TestFileFinding:
@@ -26,7 +25,7 @@ class TestFileFinding:
             message="Potential SQL injection",
             suggestion="Use parameterized queries",
         )
-        
+
         assert finding.file_path == "test.py"
         assert finding.line_start == 10
         assert finding.severity == Severity.HIGH
@@ -42,8 +41,8 @@ class TestFileFinding:
             category=Category.STYLE,
             message="Test",
         )
-        
-        with pytest.raises(Exception):  # Pydantic raises ValidationError
+
+        with pytest.raises(TypeError):  # Pydantic frozen models raise TypeError
             finding.message = "Changed"
 
     @pytest.mark.parametrize(
@@ -55,12 +54,10 @@ class TestFileFinding:
             (10, 5, True),  # line_end < line_start is allowed (schema doesn't validate this)
         ],
     )
-    def test_finding_line_validation(
-        self, line_start: int, line_end: int, is_valid: bool
-    ) -> None:
+    def test_finding_line_validation(self, line_start: int, line_end: int, is_valid: bool) -> None:
         """Test line number validation."""
         from pydantic import ValidationError
-        
+
         try:
             FileFinding(
                 file_path="test.py",
@@ -88,7 +85,7 @@ class TestReviewSummary:
             total_findings_count=3,
             recommendations=["Consider adding tests"],
         )
-        
+
         assert summary.can_merge is True
         assert summary.blocking_issues_count == 0
         assert len(summary.recommendations) == 1
@@ -100,7 +97,7 @@ class TestCommentDeduplicator:
     def test_deduplicate_identical_findings(self) -> None:
         """Test removing identical findings."""
         dedup = CommentDeduplicator()
-        
+
         findings = [
             FileFinding(
                 file_path="test.py",
@@ -127,16 +124,16 @@ class TestCommentDeduplicator:
                 message="Issue 2",
             ),
         ]
-        
+
         unique = dedup.deduplicate_findings(findings)
-        
+
         # First and second have same signature (file:lines:category)
         assert len(unique) == 2
 
     def test_no_duplicates_returns_all(self) -> None:
         """Test that unique findings are all kept."""
         dedup = CommentDeduplicator()
-        
+
         findings = [
             FileFinding(
                 file_path="a.py",
@@ -155,7 +152,7 @@ class TestCommentDeduplicator:
                 message="Issue 2",
             ),
         ]
-        
+
         unique = dedup.deduplicate_findings(findings)
-        
+
         assert len(unique) == 2

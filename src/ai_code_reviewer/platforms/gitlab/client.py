@@ -110,9 +110,7 @@ class GitLabClient:
 
         if response.status_code == 429:
             retry_after = response.headers.get("Retry-After")
-            raise GitLabRateLimitError(
-                retry_after=int(retry_after) if retry_after else None
-            )
+            raise GitLabRateLimitError(retry_after=int(retry_after) if retry_after else None)
 
         if response.status_code >= 400:
             raise GitLabAPIError(

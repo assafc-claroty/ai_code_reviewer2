@@ -23,25 +23,30 @@ Or use this command directly in Cursor.
 ## What It Does
 
 ### Phase 1: Environment Setup
+
 - Activate Python venv at `/Users/assafcohen/work/pipeline-metrics/venv`
 - Verify git repository status
 - Detect if working in a git worktree
 
 ### Phase 2: Pre-commit Hooks
+
 - Run `pre-commit run --all-files`
 - If hooks make changes, stage those changes
 - Report any hook failures
 
 ### Phase 3: Stage Changes
+
 - Stage all modified and untracked files
 - Show summary of what will be committed
 
 ### Phase 4: Commit
+
 - Prompt for commit message (or use provided message)
 - Commit to current branch
 - Handle worktree-specific paths if applicable
 
 ### Phase 5: Summary
+
 - Show commit hash and message
 - Display files committed
 - Show current branch status
@@ -49,16 +54,19 @@ Or use this command directly in Cursor.
 ## Usage Examples
 
 ### Interactive (prompts for message)
+
 ```bash
 .cursor/commands/scripts/commit.sh
 ```
 
 ### With commit message
+
 ```bash
 .cursor/commands/scripts/commit.sh "feat: add new feature"
 ```
 
 ### With multi-line message
+
 ```bash
 .cursor/commands/scripts/commit.sh "feat: add new feature
 
@@ -85,6 +93,7 @@ Or use this command directly in Cursor.
 ## Troubleshooting
 
 ### Pre-commit not found
+
 ```bash
 source venv/bin/activate
 pip install pre-commit
@@ -92,11 +101,13 @@ pre-commit install
 ```
 
 ### Pre-commit hooks fail
+
 - Review the output for specific failures
 - Fix issues manually or let hooks auto-fix
 - Re-run the command
 
 ### Worktree issues
+
 - Ensure you're in the correct worktree directory
 - Check `git worktree list` to see all worktrees
 - Commit will be made to the current worktree's branch

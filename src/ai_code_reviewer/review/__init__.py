@@ -9,13 +9,13 @@ This module provides:
 - ReviewServiceFactory for dependency injection
 """
 
+from ai_code_reviewer.review.factory import schedule_review
 from ai_code_reviewer.review.file_reviewer import FileReviewer, FileReviewResult
 from ai_code_reviewer.review.formatter import ReviewFormatter, create_formatter
 from ai_code_reviewer.review.metrics import MetricsAggregator, create_metrics_aggregator
 from ai_code_reviewer.review.orchestrator import (
     ReviewOrchestrator,
     create_orchestrator,
-    schedule_review,
 )
 from ai_code_reviewer.review.synthesizer import ReviewSynthesizer, SynthesisResult
 

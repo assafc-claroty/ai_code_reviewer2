@@ -64,9 +64,7 @@ class MRChanges(BaseModel):
 
     model_config = ConfigDict(strict=True)
 
-    changes: list[ChangedFile] = Field(
-        default_factory=list, description="List of changed files"
-    )
+    changes: list[ChangedFile] = Field(default_factory=list, description="List of changed files")
 
 
 class MergeRequestState(str):
@@ -142,9 +140,7 @@ class WebhookProject(BaseModel):
     name: str = Field(description="Project name")
     web_url: str = Field(description="Project web URL")
     namespace: str | None = Field(default=None, description="Namespace")
-    path_with_namespace: str | None = Field(
-        default=None, description="Full project path"
-    )
+    path_with_namespace: str | None = Field(default=None, description="Full project path")
 
 
 class WebhookMRAttributes(BaseModel):
@@ -189,6 +185,4 @@ class ReviewRequest(BaseModel):
     target_branch: str = Field(description="Target branch")
     title: str = Field(description="MR title")
     author_username: str = Field(description="MR author username")
-    force: bool = Field(
-        default=False, description="Force re-review even if already reviewed"
-    )
+    force: bool = Field(default=False, description="Force re-review even if already reviewed")

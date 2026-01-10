@@ -26,9 +26,7 @@ class TestLanguageDetection:
             ("unknown.xyz", "unknown"),
         ],
     )
-    def test_detect_language_by_extension(
-        self, file_path: str, expected: str
-    ) -> None:
+    def test_detect_language_by_extension(self, file_path: str, expected: str) -> None:
         """Test language detection by file extension."""
         assert detect_language(file_path) == expected
 
@@ -73,9 +71,7 @@ class TestExtensionBasedLanguageDetector:
 
     def test_custom_extensions_via_constructor(self) -> None:
         """Test custom extensions passed to constructor."""
-        detector = ExtensionBasedLanguageDetector(
-            extensions={".xyz": "xyz_lang"}
-        )
+        detector = ExtensionBasedLanguageDetector(extensions={".xyz": "xyz_lang"})
         assert detector.detect("file.xyz") == "xyz_lang"
         # Default extensions should still work
         assert detector.detect("file.py") == "python"
@@ -118,15 +114,15 @@ class TestContextBuilder:
     def test_custom_language_detector(self) -> None:
         """Test using custom language detector."""
         from unittest.mock import MagicMock
-        
+
         # Create a custom detector
         custom_detector = ExtensionBasedLanguageDetector()
         custom_detector.add_extension(".myext", "mylang")
-        
+
         builder = ContextBuilder(
             context_fetcher=MagicMock(),
             language_detector=custom_detector,
         )
-        
+
         # The builder should use the custom detector
         assert builder._language_detector.detect("file.myext") == "mylang"

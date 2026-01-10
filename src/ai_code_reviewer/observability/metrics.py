@@ -116,9 +116,11 @@ def init_metrics(version: str) -> None:
     Args:
         version: Application version
     """
-    APP_INFO.info({
-        "version": version,
-    })
+    APP_INFO.info(
+        {
+            "version": version,
+        }
+    )
 
 
 def record_review_metrics(

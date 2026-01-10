@@ -222,8 +222,8 @@ class ContextBuilder:
 
     async def _build_related_context(
         self,
-        mr: MergeRequest,  # noqa: ARG002 - Will be used in full implementation
-        changes: MRChanges,  # noqa: ARG002 - Will be used in full implementation
+        mr: MergeRequest,  # noqa: ARG002  # pylint: disable=unused-argument
+        changes: MRChanges,  # noqa: ARG002  # pylint: disable=unused-argument
     ) -> RelatedContext:
         """Build context from related files."""
         # This is a simplified implementation

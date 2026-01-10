@@ -6,42 +6,42 @@ extends: global_base
 
 context_injection: |
   ## C++ Review Checklist
-  
+
   ### Memory Safety
   - Prefer smart pointers (`unique_ptr`, `shared_ptr`) over raw pointers
   - Use RAII for resource management
   - Avoid manual `new`/`delete` - use containers and smart pointers
   - Check for memory leaks and double-free issues
   - Be careful with pointer arithmetic
-  
+
   ### Modern C++ (C++17/20)
   - Use `auto` for complex type declarations
   - Prefer range-based for loops
   - Use `std::optional` instead of null pointers for optional values
   - Use `std::string_view` for read-only string parameters
   - Consider `std::variant` for type-safe unions
-  
+
   ### Error Handling
   - Use exceptions for exceptional conditions
   - Use `std::expected` or `std::optional` for expected failures
   - Never throw from destructors
   - Catch exceptions by const reference
   - Use noexcept where appropriate
-  
+
   ### Performance
   - Pass large objects by const reference
   - Use move semantics where appropriate
   - Consider `constexpr` for compile-time computation
   - Avoid unnecessary copies
   - Profile before optimizing
-  
+
   ### Security
   - Validate buffer sizes before operations
   - Use safe string functions (snprintf, not sprintf)
   - Be careful with format strings
   - Validate integer operations for overflow
   - Use static analysis tools
-  
+
   ### Best Practices
   - Follow RAII principle strictly
   - Use `const` liberally
@@ -54,17 +54,17 @@ checks:
     pattern: "\\bnew\\s+[A-Z]|\\bdelete\\s"
     severity: medium
     message: "Consider using smart pointers instead of raw new/delete."
-  
+
   - id: c_style_cast
     pattern: "\\([a-zA-Z_][a-zA-Z0-9_:]*\\s*\\*?\\)"
     severity: low
     message: "Prefer C++ casts (static_cast, etc.) over C-style casts."
-  
+
   - id: sprintf_usage
     pattern: "sprintf\\("
     severity: high
     message: "sprintf is unsafe. Use snprintf or std::format instead."
-  
+
   - id: null_macro
     pattern: "\\bNULL\\b"
     severity: low

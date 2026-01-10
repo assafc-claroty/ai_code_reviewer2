@@ -34,7 +34,6 @@ class PlatformClient(Protocol):
         mr_iid: int,
     ) -> MergeRequest:
         """Get merge request details."""
-        ...
 
     @abstractmethod
     async def get_merge_request_changes(
@@ -43,7 +42,6 @@ class PlatformClient(Protocol):
         mr_iid: int,
     ) -> MRChanges:
         """Get merge request changes (diff)."""
-        ...
 
     @abstractmethod
     async def get_file_content(
@@ -53,7 +51,6 @@ class PlatformClient(Protocol):
         ref: str,
     ) -> str:
         """Get file content at specific ref."""
-        ...
 
     @abstractmethod
     async def create_note(
@@ -63,7 +60,6 @@ class PlatformClient(Protocol):
         body: str,
     ) -> Note:
         """Create a note/comment on the MR."""
-        ...
 
     @abstractmethod
     async def create_inline_comment(
@@ -74,7 +70,6 @@ class PlatformClient(Protocol):
         position: DiffPosition,
     ) -> Discussion:
         """Create an inline comment on a specific line."""
-        ...
 
     @abstractmethod
     async def list_discussions(
@@ -83,12 +78,10 @@ class PlatformClient(Protocol):
         mr_iid: int,
     ) -> list[Discussion]:
         """List all discussions on the MR."""
-        ...
 
     @abstractmethod
     async def close(self) -> None:
         """Clean up resources."""
-        ...
 
 
 class WebhookParser(ABC):
@@ -101,7 +94,6 @@ class WebhookParser(ABC):
     @abstractmethod
     def can_handle(self, payload: dict[str, Any]) -> bool:
         """Check if this parser can handle the payload."""
-        ...
 
     @abstractmethod
     def parse(self, payload: dict[str, Any]) -> ReviewRequest | None:
@@ -109,7 +101,6 @@ class WebhookParser(ABC):
 
         Returns None if the event should be ignored.
         """
-        ...
 
     @abstractmethod
     def verify_signature(
@@ -119,7 +110,6 @@ class WebhookParser(ABC):
         secret: str,
     ) -> bool:
         """Verify webhook signature."""
-        ...
 
 
 class CommentPublisher(ABC):
@@ -137,7 +127,6 @@ class CommentPublisher(ABC):
         summary: str,
     ) -> None:
         """Publish summary comment to MR."""
-        ...
 
     @abstractmethod
     async def publish_inline_comments(
@@ -158,7 +147,6 @@ class CommentPublisher(ABC):
         Returns:
             Number of comments published (may be less due to deduplication).
         """
-        ...
 
     @abstractmethod
     async def get_existing_comment_signatures(
@@ -167,7 +155,6 @@ class CommentPublisher(ABC):
         mr_iid: int,
     ) -> set[str]:
         """Get signatures of existing bot comments for deduplication."""
-        ...
 
 
 class ContextFetcher(Protocol):
@@ -183,7 +170,6 @@ class ContextFetcher(Protocol):
         mr_iid: int,
     ) -> MergeRequest:
         """Get merge request details."""
-        ...
 
     async def get_merge_request_changes(
         self,
@@ -191,7 +177,6 @@ class ContextFetcher(Protocol):
         mr_iid: int,
     ) -> MRChanges:
         """Get merge request changes (diff)."""
-        ...
 
     async def get_file_content(
         self,
@@ -200,7 +185,6 @@ class ContextFetcher(Protocol):
         ref: str,
     ) -> str:
         """Get file content at specific ref."""
-        ...
 
     async def get_repository_tree(
         self,
@@ -210,4 +194,3 @@ class ContextFetcher(Protocol):
         recursive: bool = False,
     ) -> list[dict[str, Any]]:
         """Get repository tree (file listing)."""
-        ...

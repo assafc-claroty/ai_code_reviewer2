@@ -60,7 +60,9 @@ class GitLabPublisher(CommentPublisher):
         published_count = 0
 
         for comment in comments:
-            if await self._try_publish_comment(comment, diff_refs, existing_signatures, project_id, mr_iid):
+            if await self._try_publish_comment(
+                comment, diff_refs, existing_signatures, project_id, mr_iid
+            ):
                 published_count += 1
 
         self._log_publish_summary(len(comments), published_count)
@@ -78,7 +80,9 @@ class GitLabPublisher(CommentPublisher):
         signature = self._generate_comment_signature(comment)
 
         if signature in existing_signatures:
-            self._logger.debug("Skipping duplicate comment", file=comment.file_path, line=comment.line)
+            self._logger.debug(
+                "Skipping duplicate comment", file=comment.file_path, line=comment.line
+            )
             return False
 
         position = self._build_position(comment, diff_refs)
@@ -88,11 +92,16 @@ class GitLabPublisher(CommentPublisher):
             await self._client.create_mr_discussion(
                 project_id=project_id, mr_iid=mr_iid, body=body, position=position
             )
-            self._logger.debug("Published inline comment", file=comment.file_path, line=comment.line)
+            self._logger.debug(
+                "Published inline comment", file=comment.file_path, line=comment.line
+            )
             return True
         except Exception as e:
             self._logger.warning(
-                "Failed to publish inline comment", file=comment.file_path, line=comment.line, error=str(e)
+                "Failed to publish inline comment",
+                file=comment.file_path,
+                line=comment.line,
+                error=str(e),
             )
             return False
 
@@ -124,7 +133,9 @@ class GitLabPublisher(CommentPublisher):
         signatures: set[str] = set()
 
         try:
-            discussions = await self._client.list_mr_discussions(project_id=project_id, mr_iid=mr_iid)
+            discussions = await self._client.list_mr_discussions(
+                project_id=project_id, mr_iid=mr_iid
+            )
             for discussion in discussions:
                 for note in discussion.notes:
                     if BOT_MARKER in note.body:
@@ -147,6 +158,8 @@ class GitLabPublisher(CommentPublisher):
         return match.group(1) if match else None
 
 
-def create_publisher(client: GitLabClient, bot_username: str = "ai-code-reviewer") -> GitLabPublisher:
+def create_publisher(
+    client: GitLabClient, bot_username: str = "ai-code-reviewer"
+) -> GitLabPublisher:
     """Create a GitLab comment publisher."""
     return GitLabPublisher(client=client, bot_username=bot_username)

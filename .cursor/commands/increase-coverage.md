@@ -103,12 +103,14 @@ class TestClassName:
 ## Coverage Targets
 
 ### Python Backend
+
 - **Overall**: 90%+ (current: 90%)
 - **Critical modules**: 95%+
 - **Utility modules**: 100%
 - **Optional modules** (e.g., PostgreSQL): 80%+
 
 ### Frontend (React/TypeScript)
+
 - **Lines**: 70%+ (enforced in CI)
 - **Functions**: 70%+
 - **Branches**: 65%+
@@ -117,13 +119,15 @@ class TestClassName:
 
 ## Files to Update
 
-### After improving Python coverage:
+### After Improving Python Coverage
+
 1. `coverage_percent.txt` - Update with new percentage
 2. `docs/COVERAGE.md` - Update statistics and module breakdown
 3. `coverage.xml` - Generated automatically by pytest
 4. `coverage.json` - Generated automatically by pytest
 
-### After improving Frontend coverage:
+### After Improving Frontend Coverage
+
 1. `frontend_coverage_percent.txt` - Update with new percentage
 2. `docs/FRONTEND_COVERAGE.md` - Update statistics and component breakdown
 3. `frontend-react/coverage/cobertura-coverage.xml` - Generated automatically by vitest
@@ -134,6 +138,7 @@ class TestClassName:
 ### Python Backend Patterns
 
 #### Mocking Database Connections
+
 ```python
 with patch("module.ConnectionPool") as mock_pool:
     mock_conn = MagicMock()
@@ -142,6 +147,7 @@ with patch("module.ConnectionPool") as mock_pool:
 ```
 
 #### Mocking HTTP Requests
+
 ```python
 with patch("urllib.request.urlopen") as mock_urlopen:
     mock_response = MagicMock()
@@ -151,6 +157,7 @@ with patch("urllib.request.urlopen") as mock_urlopen:
 ```
 
 #### Testing Validation Logic
+
 ```python
 def test_validation_rejects_invalid_input():
     """Test that validation rejects invalid input."""
@@ -163,6 +170,7 @@ def test_validation_rejects_invalid_input():
 ### Frontend (React) Patterns
 
 #### Testing Components with React Testing Library
+
 ```typescript
 import { render, screen } from '@testing-library/react';
 import { MyComponent } from './MyComponent';
@@ -182,6 +190,7 @@ describe('MyComponent', () => {
 ```
 
 #### Testing Hooks
+
 ```typescript
 import { renderHook, waitFor } from '@testing-library/react';
 import { useMyHook } from './useMyHook';
@@ -198,6 +207,7 @@ describe('useMyHook', () => {
 ```
 
 #### Mocking API Calls
+
 ```typescript
 import { vi } from 'vitest';
 import axios from 'axios';
@@ -217,6 +227,7 @@ describe('API Service', () => {
 ## Tips
 
 ### Python Backend Tips
+
 - Start with SQL translation and helper functions (easy wins)
 - Mock external dependencies to avoid integration test complexity
 - Test error paths (they're often uncovered)
@@ -225,6 +236,7 @@ describe('API Service', () => {
 - Add docstrings explaining what each test validates
 
 ### Frontend Tips
+
 - Start with utility functions and simple components (easy wins)
 - Mock API calls and external dependencies
 - Test user interactions and state changes
@@ -236,7 +248,9 @@ describe('API Service', () => {
 ## Impact Calculation
 
 ### Python Backend Impact
+
 To find highest-impact modules:
+
 ```python
 import json
 data = json.load(open('coverage.json'))
@@ -251,7 +265,9 @@ low_cov.sort(key=lambda x: (90 - x[1]) * x[2], reverse=True)
 ```
 
 ### Frontend Impact
+
 To find highest-impact files:
+
 ```javascript
 const fs = require('fs');
 const data = JSON.parse(fs.readFileSync('frontend-react/coverage/coverage-summary.json'));

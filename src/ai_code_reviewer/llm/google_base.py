@@ -69,7 +69,6 @@ class BaseGoogleModelClient(ModelClient):
     @abstractmethod
     def _get_model(self) -> Any:
         """Get the underlying model instance."""
-        ...
 
     @abstractmethod
     def _create_generation_config(
@@ -79,7 +78,6 @@ class BaseGoogleModelClient(ModelClient):
         response_schema: dict[str, Any] | None = None,
     ) -> Any:
         """Create provider-specific generation config."""
-        ...
 
     def _build_base_generation_kwargs(
         self,

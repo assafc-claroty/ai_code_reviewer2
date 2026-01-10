@@ -8,7 +8,7 @@ from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class Settings(BaseSettings):
+class Settings(BaseSettings):  # type: ignore[misc]  # pydantic-settings stub missing
     """Application settings loaded from environment variables."""
 
     model_config = SettingsConfigDict(
@@ -27,14 +27,12 @@ class Settings(BaseSettings):
     log_level: str = Field(default="INFO", description="Logging level")
 
     # Server settings
-    host: str = Field(default="0.0.0.0", description="Server host")
+    host: str = Field(default="0.0.0.0", description="Server host")  # nosec B104
     port: int = Field(default=8000, description="Server port")
     workers: int = Field(default=1, description="Number of workers")
 
     # GitLab settings
-    gitlab_url: str = Field(
-        default="https://gitlab.com", description="GitLab instance URL"
-    )
+    gitlab_url: str = Field(default="https://gitlab.com", description="GitLab instance URL")
     gitlab_token: SecretStr = Field(description="GitLab API token")
     gitlab_webhook_secret: SecretStr | None = Field(
         default=None, description="GitLab webhook secret for verification"
@@ -42,31 +40,21 @@ class Settings(BaseSettings):
 
     # GitHub settings (Phase 4)
     github_app_id: str | None = Field(default=None, description="GitHub App ID")
-    github_private_key: SecretStr | None = Field(
-        default=None, description="GitHub App private key"
-    )
+    github_private_key: SecretStr | None = Field(default=None, description="GitHub App private key")
     github_webhook_secret: SecretStr | None = Field(
         default=None, description="GitHub webhook secret"
     )
 
     # Gemini settings
-    gemini_api_key: SecretStr | None = Field(
-        default=None, description="Google AI Studio API key"
-    )
-    gemini_model: str = Field(
-        default="gemini-1.5-flash", description="Gemini model to use"
-    )
+    gemini_api_key: SecretStr | None = Field(default=None, description="Google AI Studio API key")
+    gemini_model: str = Field(default="gemini-1.5-flash", description="Gemini model to use")
     gemini_model_thorough: str = Field(
         default="gemini-1.5-pro", description="Gemini model for thorough reviews"
     )
 
     # Vertex AI settings (optional)
-    vertex_project: str | None = Field(
-        default=None, description="GCP project for Vertex AI"
-    )
-    vertex_location: str = Field(
-        default="us-central1", description="GCP location for Vertex AI"
-    )
+    vertex_project: str | None = Field(default=None, description="GCP project for Vertex AI")
+    vertex_location: str = Field(default="us-central1", description="GCP location for Vertex AI")
     use_vertex_ai: bool = Field(
         default=False, description="Use Vertex AI instead of Google AI Studio"
     )
@@ -78,9 +66,7 @@ class Settings(BaseSettings):
     )
 
     # Redis settings
-    redis_url: str = Field(
-        default="redis://localhost:6379/0", description="Redis connection URL"
-    )
+    redis_url: str = Field(default="redis://localhost:6379/0", description="Redis connection URL")
 
     # Prompts settings
     prompts_dir: Path = Field(
@@ -88,17 +74,11 @@ class Settings(BaseSettings):
     )
 
     # Context settings
-    max_context_tokens: int = Field(
-        default=100000, description="Maximum tokens for context"
-    )
-    max_related_files: int = Field(
-        default=20, description="Maximum related files to include"
-    )
+    max_context_tokens: int = Field(default=100000, description="Maximum tokens for context")
+    max_related_files: int = Field(default=20, description="Maximum related files to include")
 
     # Review settings
-    review_timeout_seconds: int = Field(
-        default=300, description="Timeout for review operations"
-    )
+    review_timeout_seconds: int = Field(default=300, description="Timeout for review operations")
     max_retries: int = Field(default=3, description="Maximum retries for API calls")
     rate_limit_requests_per_minute: int = Field(
         default=100, description="Rate limit for incoming requests"
@@ -106,12 +86,8 @@ class Settings(BaseSettings):
 
     # Observability
     enable_metrics: bool = Field(default=True, description="Enable Prometheus metrics")
-    enable_tracing: bool = Field(
-        default=False, description="Enable OpenTelemetry tracing"
-    )
-    otlp_endpoint: str | None = Field(
-        default=None, description="OTLP exporter endpoint"
-    )
+    enable_tracing: bool = Field(default=False, description="Enable OpenTelemetry tracing")
+    otlp_endpoint: str | None = Field(default=None, description="OTLP exporter endpoint")
 
     # Security
     secret_patterns: list[str] = Field(

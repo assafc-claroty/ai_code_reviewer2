@@ -68,7 +68,8 @@ async def gitlab_webhook(
 
     # Schedule review in background
     # In production, this would be pushed to a task queue
-    from ai_code_reviewer.review.orchestrator import schedule_review
+    from ai_code_reviewer.review.factory import schedule_review
+
     background_tasks.add_task(schedule_review, review_request)
 
     return {

@@ -2,9 +2,12 @@
 
 import logging
 import sys
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import structlog
+
+if TYPE_CHECKING:
+    from structlog.typing import Processor
 
 
 def configure_logging(
@@ -35,6 +38,7 @@ def configure_logging(
         structlog.processors.UnicodeDecoder(),
     ]
 
+    renderer: Processor
     if json_logs:
         # JSON output for production
         shared_processors.append(structlog.processors.format_exc_info)
@@ -74,7 +78,8 @@ def get_logger(name: str) -> structlog.stdlib.BoundLogger:
     Returns:
         Structured logger
     """
-    return structlog.get_logger(name)
+    logger: structlog.stdlib.BoundLogger = structlog.get_logger(name)
+    return logger
 
 
 def add_context(**kwargs: Any) -> None:

@@ -6,38 +6,38 @@ extends: global_base
 
 context_injection: |
   ## Python-Specific Review Checklist
-  
+
   ### Type Safety
   - All functions must have type hints (parameters and return type)
   - Avoid `Any` type without explicit justification
   - Use `TypedDict` or Pydantic models for complex dictionaries
   - Prefer `Sequence` over `list` for input parameters
-  
+
   ### Error Handling
   - No bare `except:` clauses - always specify exception types
   - Catch specific exceptions, not broad `Exception`
   - Always log exceptions with context before re-raising
   - Use `raise ... from e` to preserve exception chains
-  
+
   ### Async/Await
   - No blocking calls (`time.sleep`, sync HTTP, sync file I/O) in async functions
   - Use `asyncio.gather` for concurrent operations
   - Proper cleanup with `async with` context managers
   - Be aware of async context leaks
-  
+
   ### Security
   - SQL queries must use parameterized statements (no string formatting)
   - User input must be validated (Pydantic preferred)
   - Secrets via environment variables only, never hardcoded
   - Use `secrets.compare_digest()` for timing-safe comparisons
   - Be careful with `eval()`, `exec()`, `pickle.loads()`
-  
+
   ### Performance
   - Avoid N+1 queries in loops
   - Use generators/iterators for large datasets
   - Prefer `dict.get()` over `in` check + access
   - Use `__slots__` for data classes with many instances
-  
+
   ### Code Quality
   - Follow PEP 8 naming conventions
   - Use f-strings for formatting (not % or .format())
@@ -49,22 +49,22 @@ checks:
     pattern: "except:"
     severity: high
     message: "Bare except catches SystemExit and KeyboardInterrupt. Specify exception types."
-  
+
   - id: no_print
     pattern: "print\\("
     severity: medium
     message: "Use structured logging instead of print() in production code."
-  
+
   - id: no_eval
     pattern: "eval\\(|exec\\("
     severity: critical
     message: "eval()/exec() are security risks. Use ast.literal_eval() for data or find alternative."
-  
+
   - id: no_hardcoded_secrets
     pattern: "(password|secret|api_key|token)\\s*=\\s*['\"]"
     severity: critical
     message: "Potential hardcoded secret. Use environment variables instead."
-  
+
   - id: no_string_sql
     pattern: "execute\\(.*%|execute\\(.*\\.format|execute\\(.*f['\"]"
     severity: critical

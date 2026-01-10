@@ -5,19 +5,19 @@ extends: global_base
 
 context_injection: |
   ## Project: example-project
-  
+
   ### Architecture
   - Monorepo with backend (Python FastAPI), frontend (React TypeScript)
   - Services communicate via REST APIs
   - PostgreSQL primary datastore; Redis for caching
-  
+
   ### Conventions
   - All public functions require docstrings (Google style)
   - No `print()` in production code; use structured logging
   - Database migrations must be reversible
   - Feature flags required for new user-facing features
   - All API endpoints must have OpenAPI documentation
-  
+
   ### Banned Patterns
   - `eval()` or `exec()` in any form
   - Hardcoded credentials or API keys
@@ -33,7 +33,7 @@ path_overrides:
       - All endpoints must have rate limiting
       - Responses must follow standard error format
     disabled_checks: []
-  
+
   "/frontend/":
     path_prefix: "/frontend/"
     extra_rules: |
@@ -41,7 +41,7 @@ path_overrides:
       - No inline styles, use styled-components
       - All components must have PropTypes or TypeScript types
     disabled_checks: []
-  
+
   "/infra/":
     path_prefix: "/infra/"
     extra_rules: |

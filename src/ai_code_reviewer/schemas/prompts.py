@@ -11,9 +11,7 @@ class PromptParameters(BaseModel):
 
     model_config = ConfigDict(strict=True)
 
-    temperature: float = Field(
-        default=0.1, ge=0.0, le=2.0, description="Sampling temperature"
-    )
+    temperature: float = Field(default=0.1, ge=0.0, le=2.0, description="Sampling temperature")
     max_output_tokens: int = Field(
         default=8192, ge=1, le=32768, description="Maximum output tokens"
     )
@@ -71,38 +69,26 @@ class PromptConfig(BaseModel):
 
     model_config = ConfigDict(strict=True)
 
-    version: str = Field(
-        pattern=r"^\d+\.\d+$", description="Prompt version (semver major.minor)"
-    )
+    version: str = Field(pattern=r"^\d+\.\d+$", description="Prompt version (semver major.minor)")
     id: str = Field(min_length=1, description="Unique prompt identifier")
     type: str = Field(
         pattern=r"^(base|project|language|synthesis|path_override)$",
         description="Prompt type",
     )
-    extends: str | None = Field(
-        default=None, description="Parent prompt ID to extend"
-    )
-    language: str | None = Field(
-        default=None, description="Language this prompt applies to"
-    )
+    extends: str | None = Field(default=None, description="Parent prompt ID to extend")
+    language: str | None = Field(default=None, description="Language this prompt applies to")
     file_patterns: list[str] = Field(
         default_factory=list, description="File patterns this prompt applies to"
     )
-    system_prompt: str | None = Field(
-        default=None, description="System prompt content"
-    )
+    system_prompt: str | None = Field(default=None, description="System prompt content")
     context_injection: str | None = Field(
         default=None, description="Context to inject into prompts"
     )
     parameters: PromptParameters = Field(
         default_factory=PromptParameters, description="Generation parameters"
     )
-    defaults: PromptDefaults = Field(
-        default_factory=PromptDefaults, description="Default settings"
-    )
-    checks: list[PatternCheck] = Field(
-        default_factory=list, description="Pattern-based checks"
-    )
+    defaults: PromptDefaults = Field(default_factory=PromptDefaults, description="Default settings")
+    checks: list[PatternCheck] = Field(default_factory=list, description="Pattern-based checks")
     path_overrides: dict[str, PathOverride] = Field(
         default_factory=dict, description="Path-specific overrides"
     )
@@ -133,9 +119,7 @@ class AssembledPrompt(BaseModel):
     system_prompt: str = Field(description="Complete system prompt")
     user_prompt: str = Field(description="User prompt with context")
     parameters: PromptParameters = Field(description="Generation parameters")
-    prompt_versions: dict[str, str] = Field(
-        description="Map of prompt ID to version used"
-    )
+    prompt_versions: dict[str, str] = Field(description="Map of prompt ID to version used")
     output_schema: dict[str, Any] | None = Field(
         default=None, description="JSON schema for structured output"
     )
@@ -148,6 +132,4 @@ class PromptTemplate(BaseModel):
 
     name: str = Field(description="Template name")
     content: str = Field(description="Jinja2 template content")
-    variables: list[str] = Field(
-        default_factory=list, description="Required template variables"
-    )
+    variables: list[str] = Field(default_factory=list, description="Required template variables")

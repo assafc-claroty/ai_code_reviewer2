@@ -51,6 +51,7 @@ def with_retry(
     Returns:
         Decorated function with retry logic
     """
+
     def decorator(func: Callable[..., Awaitable[T]]) -> Callable[..., Awaitable[T]]:
         @wraps(func)
         async def wrapper(*args: Any, **kwargs: Any) -> T:
@@ -85,6 +86,7 @@ def with_retry(
             raise RuntimeError("Retry logic failed unexpectedly")
 
         return wrapper
+
     return decorator
 
 

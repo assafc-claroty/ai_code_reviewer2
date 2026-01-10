@@ -1,4 +1,5 @@
 # Main Planning Instruction
+
 Your job is to break the user request into independent subtasks that can be executed in parallel by worker agents.
 
 1. Decompose the problem into a structured plan with steps.
@@ -7,21 +8,26 @@ Your job is to break the user request into independent subtasks that can be exec
 
 ---
 
-# Worker Agents (Parallel)
+## Worker Agents (Parallel)
+
 Each worker agent must:
+
 - Only work on its assigned subtask.
 - Produce clean, structured, unambiguous output.
 - Avoid overlapping with other agents.
 
 ---
 
-# Reducer Agent
+## Reducer Agent
+
 After all worker agents complete:
+
 - Take ALL worker outputs.
 - Merge, deduplicate, synthesize, improve.
 - Produce a final unified response.
 
 Make sure the final answer:
+
 - Adds global perspective.
 - Resolves conflicts.
 - Ensures consistency.
@@ -29,7 +35,8 @@ Make sure the final answer:
 
 ---
 
-# Execution Behavior
+## Execution Behavior
+
 - Decomposition must ensure max parallelization.
 - Worker tasks must be independent.
 - Reducer must receive ALL raw outputs.

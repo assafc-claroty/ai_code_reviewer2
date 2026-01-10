@@ -85,7 +85,9 @@ class TestGoogleRequestBuilder:
             prompt_versions={"base": "1.0"},
         )
 
-    def test_build_contents(self, builder: GoogleRequestBuilder, sample_prompt: AssembledPrompt) -> None:
+    def test_build_contents(
+        self, builder: GoogleRequestBuilder, sample_prompt: AssembledPrompt
+    ) -> None:
         """Test building contents from prompt."""
         contents = builder.build_contents(sample_prompt)
 
@@ -111,7 +113,9 @@ class TestGoogleRequestBuilder:
         assert kwargs["top_k"] == 40
         assert "response_mime_type" not in kwargs
 
-    def test_build_base_generation_kwargs_with_mime_type(self, builder: GoogleRequestBuilder) -> None:
+    def test_build_base_generation_kwargs_with_mime_type(
+        self, builder: GoogleRequestBuilder
+    ) -> None:
         """Test building kwargs with response mime type."""
         kwargs = builder.build_base_generation_kwargs(
             temperature=0.5,

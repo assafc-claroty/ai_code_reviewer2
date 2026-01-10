@@ -48,7 +48,6 @@ def server() -> None:
 @cli.group()
 def prompts() -> None:
     """Manage prompt configurations."""
-    pass
 
 
 @prompts.command("list")
@@ -114,7 +113,11 @@ def prompts_show(prompt_id: str, prompts_dir: Path) -> None:
 
     if config.system_prompt:
         console.print("\n[bold]System Prompt:[/bold]")
-        console.print(config.system_prompt[:500] + "..." if len(config.system_prompt) > 500 else config.system_prompt)
+        console.print(
+            config.system_prompt[:500] + "..."
+            if len(config.system_prompt) > 500
+            else config.system_prompt
+        )
 
 
 @prompts.command("test")
@@ -159,7 +162,6 @@ def prompts_test(prompt_id: str, prompts_dir: Path, file: Path | None) -> None:
 @cli.group()
 def review() -> None:
     """Manual review operations."""
-    pass
 
 
 @review.command("trigger")
@@ -171,7 +173,7 @@ def review_trigger(platform: str, project_id: int, mr_iid: int, force: bool) -> 
     """Trigger a manual review."""
     import asyncio
 
-    from ai_code_reviewer.review.orchestrator import schedule_review
+    from ai_code_reviewer.review.factory import schedule_review
     from ai_code_reviewer.schemas.mr import ReviewRequest
 
     console.print(f"[cyan]Triggering review for {platform} project {project_id} MR {mr_iid}[/cyan]")

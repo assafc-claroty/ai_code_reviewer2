@@ -6,41 +6,41 @@ extends: global_base
 
 context_injection: |
   ## Rust Review Checklist
-  
+
   ### Safety
   - Minimize `unsafe` blocks - justify each use
   - Use safe abstractions over raw pointers
   - Validate unsafe invariants are maintained
   - Check for undefined behavior patterns
   - Use `#[forbid(unsafe_code)]` where possible
-  
+
   ### Error Handling
   - Use `Result<T, E>` for recoverable errors
   - Use `Option<T>` for optional values, not sentinel values
   - Prefer `?` operator over explicit match/unwrap
   - Avoid `.unwrap()` in production code - use `expect()` with message or handle properly
   - Create custom error types for library code
-  
+
   ### Ownership & Borrowing
   - Minimize cloning - prefer borrowing when possible
   - Use `Cow<str>` for strings that may or may not be owned
   - Consider `Arc` and `Rc` for shared ownership
   - Be mindful of lifetime annotations
   - Use `&str` over `String` for function parameters when possible
-  
+
   ### Performance
   - Avoid unnecessary allocations
   - Use iterators over indexed loops
   - Consider `collect()` with type hints
   - Use `Vec::with_capacity` when size is known
   - Profile before optimizing
-  
+
   ### Async (if applicable)
   - Use `async`/`await` over manual Future implementations
   - Be careful with `tokio::spawn` and ownership
   - Use `tokio::select!` for concurrent operations
   - Avoid blocking in async context
-  
+
   ### Idioms
   - Use `impl Trait` for simple function signatures
   - Prefer `Default::default()` over manual initialization
@@ -53,17 +53,17 @@ checks:
     pattern: "\\.unwrap\\(\\)"
     severity: medium
     message: "Avoid .unwrap() in production. Use .expect() with message or handle the error."
-  
+
   - id: unsafe_block
     pattern: "unsafe\\s*\\{"
     severity: high
     message: "Unsafe block detected. Ensure invariants are documented and justified."
-  
+
   - id: panic_usage
     pattern: "panic!\\("
     severity: medium
     message: "Consider returning Result instead of panicking."
-  
+
   - id: clone_usage
     pattern: "\\.clone\\(\\)"
     severity: low

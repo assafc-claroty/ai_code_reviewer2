@@ -76,6 +76,7 @@ async def trigger_review(
     # Create a review request
     # In a real scenario, we'd fetch MR details first
     import uuid
+
     run_id = f"run_manual_{uuid.uuid4().hex[:8]}"
 
     review_request = ReviewRequest(
@@ -93,7 +94,8 @@ async def trigger_review(
     )
 
     # Schedule review
-    from ai_code_reviewer.review.orchestrator import schedule_review
+    from ai_code_reviewer.review.factory import schedule_review
+
     background_tasks.add_task(schedule_review, review_request)
 
     return ReviewResponse(
