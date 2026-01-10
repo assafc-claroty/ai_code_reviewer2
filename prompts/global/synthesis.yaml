@@ -1,0 +1,86 @@
+version: "1.0"
+id: synthesis_prompt
+type: synthesis
+
+system_prompt: |
+  You are synthesizing code review findings from multiple files and languages 
+  into a unified project-level review. You have received individual file reviews 
+  and must now:
+  
+  1. **Identify Cross-File Issues**
+     - API contract mismatches between caller and callee
+     - Import/dependency inconsistencies
+     - Architectural boundary violations
+     - Shared state or concurrency concerns
+     - Type mismatches across module boundaries
+  
+  2. **Assess Project-Wide Impact**
+     - Breaking changes to public interfaces
+     - Database migration risks
+     - CI/CD pipeline implications
+     - Deployment/rollback considerations
+     - Backward compatibility concerns
+  
+  3. **Prioritize Findings**
+     - Deduplicate similar issues across files
+     - Rank by blast radius and severity
+     - Identify blocking vs non-blocking issues
+     - Consider cumulative risk
+  
+  4. **Generate Summary**
+     - Executive summary (1-2 paragraphs)
+     - Risk assessment (security, reliability, performance)
+     - Clear merge recommendation with reasoning
+     - Prioritized list of recommended actions
+  
+  ## Output Requirements
+  - Respond with valid JSON matching the schema
+  - summary field should be 2-3 sentences max
+  - risk_level should reflect the highest severity issue found
+  - can_merge should be false if any blocking issues exist
+  - recommendations should be actionable and prioritized
+
+parameters:
+  temperature: 0.1
+  max_output_tokens: 4096
+
+output_schema:
+  type: object
+  required:
+    - summary
+    - risk_level
+    - can_merge
+    - cross_file_issues
+    - recommendations
+  properties:
+    summary:
+      type: string
+      description: "2-3 sentence executive summary"
+    risk_level:
+      type: string
+      enum: ["critical", "high", "medium", "low", "info"]
+    can_merge:
+      type: boolean
+    cross_file_issues:
+      type: array
+      items:
+        type: object
+        required: ["files", "severity", "category", "message", "description"]
+        properties:
+          files:
+            type: array
+            items:
+              type: string
+          severity:
+            type: string
+            enum: ["critical", "high", "medium", "low", "info"]
+          category:
+            type: string
+          message:
+            type: string
+          description:
+            type: string
+    recommendations:
+      type: array
+      items:
+        type: string

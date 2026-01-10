@@ -1,0 +1,51 @@
+version: "1.0"
+id: project_example_project
+type: project
+extends: global_base
+
+context_injection: |
+  ## Project: example-project
+  
+  ### Architecture
+  - Monorepo with backend (Python FastAPI), frontend (React TypeScript)
+  - Services communicate via REST APIs
+  - PostgreSQL primary datastore; Redis for caching
+  
+  ### Conventions
+  - All public functions require docstrings (Google style)
+  - No `print()` in production code; use structured logging
+  - Database migrations must be reversible
+  - Feature flags required for new user-facing features
+  - All API endpoints must have OpenAPI documentation
+  
+  ### Banned Patterns
+  - `eval()` or `exec()` in any form
+  - Hardcoded credentials or API keys
+  - `SELECT *` in SQL queries
+  - Synchronous HTTP calls in async contexts
+  - Direct DOM manipulation in React components
+
+path_overrides:
+  "/backend/":
+    path_prefix: "/backend/"
+    extra_rules: |
+      - Use dependency injection for services
+      - All endpoints must have rate limiting
+      - Responses must follow standard error format
+    disabled_checks: []
+  
+  "/frontend/":
+    path_prefix: "/frontend/"
+    extra_rules: |
+      - Use React hooks correctly
+      - No inline styles, use styled-components
+      - All components must have PropTypes or TypeScript types
+    disabled_checks: []
+  
+  "/infra/":
+    path_prefix: "/infra/"
+    extra_rules: |
+      - Terraform changes require plan output review
+      - No hardcoded region or account IDs
+      - All resources must have tags
+    disabled_checks: []

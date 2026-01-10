@@ -1,0 +1,75 @@
+version: "1.0"
+id: lang_ci_config
+type: language
+language: ci_config
+extends: global_base
+
+context_injection: |
+  ## CI/CD Configuration Review Checklist
+  
+  ### Security
+  - Secrets must use CI variables, never hardcoded
+  - Minimize permissions (principle of least privilege)
+  - Pin action/image versions with SHA or specific tag (no `latest`)
+  - Audit third-party actions and images
+  - Use OIDC for cloud authentication when possible
+  - Don't expose secrets in logs
+  
+  ### Reliability
+  - Jobs should be idempotent (safe to retry)
+  - Include reasonable timeout limits
+  - Define retry policies for flaky network operations
+  - Use health checks for services
+  - Handle failures gracefully
+  
+  ### Performance
+  - Use caching for dependencies (npm, pip, etc.)
+  - Parallelize independent jobs
+  - Avoid redundant checkouts and builds
+  - Use matrix builds efficiently
+  - Consider job dependencies carefully
+  
+  ### Maintainability
+  - Use YAML anchors or templates for repeated config
+  - Document non-obvious steps with comments
+  - Keep pipelines modular (separate jobs for test, build, deploy)
+  - Use consistent naming conventions
+  - Version control pipeline configurations
+  
+  ### GitLab CI Specific
+  - Use `rules:` instead of `only:/except:`
+  - Leverage `needs:` for DAG pipelines
+  - Use `include:` for shared templates
+  - Consider using `trigger:` for multi-project pipelines
+  
+  ### GitHub Actions Specific
+  - Use `actions/checkout@v4` or later
+  - Use `if:` conditions for conditional steps
+  - Leverage reusable workflows
+  - Use `concurrency:` to prevent duplicate runs
+  - Consider using `workflow_dispatch` for manual triggers
+
+checks:
+  - id: no_latest_tag
+    pattern: "image:.*:latest|uses:.*@latest"
+    severity: high
+    message: "Don't use 'latest' tag. Pin to specific version or SHA for reproducibility."
+  
+  - id: hardcoded_secret
+    pattern: "(password|token|key|secret):\\s*['\"][^$]"
+    severity: critical
+    message: "Potential hardcoded secret. Use CI/CD variables instead."
+  
+  - id: missing_timeout
+    pattern: "^\\s+script:|^\\s+-\\s+run:"
+    severity: low
+    message: "Consider adding timeout limits to prevent hung jobs."
+
+file_patterns:
+  - ".gitlab-ci.yml"
+  - ".gitlab-ci.yaml"
+  - ".github/workflows/*.yml"
+  - ".github/workflows/*.yaml"
+  - "Jenkinsfile"
+  - ".circleci/config.yml"
+  - "azure-pipelines.yml"
