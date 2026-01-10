@@ -1,6 +1,7 @@
 """Tests for review components."""
 
 import pytest
+from pydantic import ValidationError
 
 from ai_code_reviewer.review.deduplicator import CommentDeduplicator
 from ai_code_reviewer.schemas.review import (
@@ -42,7 +43,7 @@ class TestFileFinding:
             message="Test",
         )
 
-        with pytest.raises(TypeError):  # Pydantic frozen models raise TypeError
+        with pytest.raises(ValidationError):  # Pydantic frozen models raise ValidationError
             finding.message = "Changed"
 
     @pytest.mark.parametrize(
