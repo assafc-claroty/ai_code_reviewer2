@@ -3,12 +3,13 @@
   "dockerComposeFile": "docker-compose.yml",
   "service": "app",
   "workspaceFolder": "/workspace",
-
   "features": {
     "ghcr.io/devcontainers/features/git:1": {},
-    "ghcr.io/devcontainers/features/github-cli:1": {}
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+    "ghcr.io/devcontainers/features/sshd:1": {
+      "version": "latest"
+    }
   },
-
   "customizations": {
     "vscode": {
       "settings": {
@@ -39,8 +40,11 @@
       ]
     }
   },
-
-  "forwardPorts": [8000, 5432, 6379],
+  "forwardPorts": [
+    8000,
+    5432,
+    6379
+  ],
   "portsAttributes": {
     "8000": {
       "label": "AI Code Reviewer API",
@@ -55,12 +59,9 @@
       "onAutoForward": "silent"
     }
   },
-
   "postCreateCommand": "bash .devcontainer/post-create.sh",
   "postStartCommand": "pdm run pre-commit install || true",
-
   "remoteUser": "vscode",
-
   "secrets": {
     "GITLAB_TOKEN": {
       "description": "GitLab personal access token with API scope"
