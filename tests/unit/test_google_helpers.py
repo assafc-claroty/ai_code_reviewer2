@@ -106,7 +106,7 @@ class TestPydanticToGoogleSchema:
         assert "maximum" not in score_schema
 
     def test_handles_optional_fields_anyof(self) -> None:
-        """Test that anyOf unions (str | None) are resolved to non-null type."""
+        """Test that anyOf unions (str | None) are resolved with nullable: true."""
         schema = pydantic_to_google_schema(ModelWithOptionalFields)
 
         assert "properties" in schema
@@ -117,9 +117,11 @@ class TestPydanticToGoogleSchema:
         assert "anyOf" not in optional_str
         assert "anyOf" not in optional_int
 
-        # Should have the non-null type
+        # Should have the non-null type with nullable: true
         assert optional_str.get("type") == "string"
+        assert optional_str.get("nullable") is True
         assert optional_int.get("type") == "integer"
+        assert optional_int.get("nullable") is True
 
     def test_preserves_property_named_description(self) -> None:
         """Test that 'description' as a property NAME is preserved."""

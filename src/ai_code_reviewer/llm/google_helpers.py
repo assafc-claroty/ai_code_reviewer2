@@ -54,15 +54,32 @@ _UNSUPPORTED_METADATA_KEYS = frozenset(
 
 
 def _resolve_anyof(anyof_list: list[dict[str, Any]]) -> dict[str, Any]:
-    """Resolve anyOf union types by picking the non-null type.
+    """Resolve anyOf union types for Google API compatibility.
 
     Google's Gemini API doesn't support anyOf in response schemas.
-    For optional fields (T | None), we extract the non-null type.
+    For optional fields (T | None), we:
+    1. Extract the non-null type
+    2. Add nullable: true to indicate the field can be null
+
+    Returns:
+        Dict with the non-null type and nullable: true if null was present
     """
+    non_null_type: dict[str, Any] | None = None
+    has_null = False
+
     for option in anyof_list:
-        if option.get("type") != "null":
-            return option
-    return {"type": "string"}
+        if option.get("type") == "null":
+            has_null = True
+        else:
+            non_null_type = option
+
+    if non_null_type is None:
+        return {"type": "string", "nullable": True}
+
+    result = dict(non_null_type)
+    if has_null:
+        result["nullable"] = True
+    return result
 
 
 def pydantic_to_google_schema(model: type[BaseModel]) -> dict[str, Any]:
