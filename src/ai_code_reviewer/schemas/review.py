@@ -34,7 +34,7 @@ class Category(str, Enum):
 class FileFinding(BaseModel):
     """A single finding within a file."""
 
-    model_config = ConfigDict(strict=True, frozen=True)
+    model_config = ConfigDict(frozen=True)
 
     file_path: str = Field(min_length=1, description="Path to the file")
     line_start: int = Field(ge=1, description="Starting line number")
@@ -52,7 +52,7 @@ class FileFinding(BaseModel):
 class CrossFileIssue(BaseModel):
     """An issue spanning multiple files."""
 
-    model_config = ConfigDict(strict=True, frozen=True)
+    model_config = ConfigDict(frozen=True)
 
     files: list[str] = Field(min_length=2, description="Affected files")
     severity: Severity = Field(description="Severity level")
@@ -64,7 +64,7 @@ class CrossFileIssue(BaseModel):
 class ReviewSummary(BaseModel):
     """High-level review summary."""
 
-    model_config = ConfigDict(strict=True, frozen=True)
+    model_config = ConfigDict(frozen=True)
 
     executive_summary: str = Field(max_length=1000, description="2-3 sentence executive summary")
     risk_level: Severity = Field(description="Overall risk level")
@@ -163,7 +163,7 @@ class ReviewRun(BaseModel):
 class FileReviewOutput(BaseModel):
     """Structured output from per-file LLM review."""
 
-    model_config = ConfigDict(strict=True)
+    model_config = ConfigDict()
 
     findings: list[FileFinding] = Field(default_factory=list, description="Findings for this file")
 
@@ -171,7 +171,7 @@ class FileReviewOutput(BaseModel):
 class SynthesisOutput(BaseModel):
     """Structured output from project-wide synthesis."""
 
-    model_config = ConfigDict(strict=True)
+    model_config = ConfigDict()
 
     summary: str = Field(description="Executive summary")
     risk_level: Severity = Field(description="Overall risk level")

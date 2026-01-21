@@ -215,7 +215,7 @@ def sample_review_run(sample_review_result: ReviewResult) -> ReviewRun:
 def sample_context_config() -> ContextConfig:
     """Create a sample context configuration."""
     return ContextConfig(
-        max_tokens=100000,
+        max_tokens=150000,
         max_related_files=20,
         include_readme=True,
         include_contributing=True,
