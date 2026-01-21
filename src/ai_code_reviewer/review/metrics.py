@@ -37,8 +37,6 @@ class MetricsAggregator:
     MODEL_PRICING: ClassVar[dict[str, ModelPricing]] = {
         "gemini-2.5-flash": ModelPricing(0.30, 2.50),
         "gemini-2.5-pro": ModelPricing(1.25, 10.00),
-        "gemini-1.5-flash": ModelPricing(0.075, 0.30),
-        "gemini-1.5-pro": ModelPricing(1.25, 5.00),
         "gemini-2.0-flash-exp": ModelPricing(0.075, 0.30),
     }
 

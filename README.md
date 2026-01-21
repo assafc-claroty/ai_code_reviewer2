@@ -53,7 +53,7 @@ GEMINI_API_KEY=xxxxx                  # Google AI Studio API key
 # Optional
 GITLAB_URL=https://gitlab.com         # GitLab instance URL
 GITLAB_WEBHOOK_SECRET=xxxxx           # Webhook verification secret
-GEMINI_MODEL=gemini-1.5-flash         # Model to use (flash or pro)
+GEMINI_MODEL=gemini-2.5-flash         # Model to use (flash or pro)
 ```
 
 ### Running Locally
@@ -400,8 +400,8 @@ ai-code-reviewer/
 | `GITLAB_TOKEN` | GitLab API token | *required* |
 | `GITLAB_WEBHOOK_SECRET` | Webhook verification secret | - |
 | `GEMINI_API_KEY` | Google AI API key | *required* |
-| `GEMINI_MODEL` | Model for fast reviews | `gemini-1.5-flash` |
-| `GEMINI_MODEL_THOROUGH` | Model for thorough reviews | `gemini-1.5-pro` |
+| `GEMINI_MODEL` | Model for fast reviews | `gemini-2.5-flash` |
+| `GEMINI_MODEL_THOROUGH` | Model for thorough reviews | `gemini-2.5-pro` |
 | `USE_VERTEX_AI` | Use Vertex AI instead of AI Studio | `false` |
 | `VERTEX_PROJECT` | GCP project for Vertex AI | - |
 | `VERTEX_LOCATION` | GCP region | `us-central1` |

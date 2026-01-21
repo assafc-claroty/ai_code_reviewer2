@@ -81,7 +81,7 @@ class VertexAIClient(BaseGoogleModelClient):
 def create_vertex_client(
     project: str,
     location: str = "us-central1",
-    model_name: str = "gemini-1.5-flash",
+    model_name: str = "gemini-2.5-flash",
 ) -> VertexAIClient:
     """Create a Vertex AI client.
 
