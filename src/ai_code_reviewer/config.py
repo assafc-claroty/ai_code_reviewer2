@@ -47,9 +47,9 @@ class Settings(BaseSettings):  # type: ignore[misc]  # pydantic-settings stub mi
 
     # Gemini settings
     gemini_api_key: SecretStr | None = Field(default=None, description="Google AI Studio API key")
-    gemini_model: str = Field(default="gemini-1.5-flash", description="Gemini model to use")
+    gemini_model: str = Field(default="gemini-2.5-flash", description="Gemini model to use")
     gemini_model_thorough: str = Field(
-        default="gemini-1.5-pro", description="Gemini model for thorough reviews"
+        default="gemini-2.5-pro", description="Gemini model for thorough reviews"
     )
 
     # Vertex AI settings (optional)

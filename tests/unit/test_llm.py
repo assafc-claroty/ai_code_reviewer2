@@ -66,8 +66,8 @@ class TestTokenUsage:
             total_tokens=1_100_000,
         )
 
-        # Gemini 1.5 Flash: $0.075/1M input, $0.30/1M output
-        expected_cost = 0.075 + 0.03  # $0.105
+        # Gemini 2.5 Flash: $0.30/1M input, $2.50/1M output
+        expected_cost = 0.30 + 0.25  # $0.55
 
         assert abs(usage.estimated_cost_usd - expected_cost) < 0.001
 
@@ -79,12 +79,12 @@ class TestModelError:
         """Test ModelError attributes."""
         error = ModelError(
             "Test error",
-            model="gemini-1.5-flash",
+            model="gemini-2.5-flash",
             is_retryable=True,
         )
 
         assert str(error) == "Test error"
-        assert error.model == "gemini-1.5-flash"
+        assert error.model == "gemini-2.5-flash"
         assert error.is_retryable is True
 
     def test_rate_limit_error(self) -> None:

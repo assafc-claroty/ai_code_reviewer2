@@ -45,10 +45,10 @@ class TokenUsage:
 
     @property
     def estimated_cost_usd(self) -> float:
-        """Estimate cost in USD (Gemini 1.5 Flash pricing as baseline)."""
-        # Gemini 1.5 Flash: $0.075/1M input, $0.30/1M output
-        input_cost = (self.input_tokens / 1_000_000) * 0.075
-        output_cost = (self.output_tokens / 1_000_000) * 0.30
+        """Estimate cost in USD (Gemini 2.5 Flash pricing as baseline)."""
+        # Gemini 2.5 Flash: $0.30/1M input, $2.50/1M output
+        input_cost = (self.input_tokens / 1_000_000) * 0.30
+        output_cost = (self.output_tokens / 1_000_000) * 2.50
         return input_cost + output_cost
 
 

@@ -24,7 +24,7 @@ class VertexAIClient(BaseGoogleModelClient):
         self,
         project: str,
         location: str = "us-central1",
-        model_name: str = "gemini-1.5-flash",
+        model_name: str = "gemini-2.5-flash",
         *,
         default_config: GenerationConfig | None = None,
     ) -> None:

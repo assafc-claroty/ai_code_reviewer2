@@ -27,14 +27,16 @@ class MetricsAggregator:
     Single responsibility: collect and calculate review run metrics.
     """
 
-    # Default pricing (Gemini 1.5 Flash)
+    # Default pricing (Gemini 2.5 Flash)
     DEFAULT_PRICING: ClassVar[ModelPricing] = ModelPricing(
-        input_cost_per_million=0.075,
-        output_cost_per_million=0.30,
+        input_cost_per_million=0.30,
+        output_cost_per_million=2.50,
     )
 
     # Model-specific pricing
     MODEL_PRICING: ClassVar[dict[str, ModelPricing]] = {
+        "gemini-2.5-flash": ModelPricing(0.30, 2.50),
+        "gemini-2.5-pro": ModelPricing(1.25, 10.00),
         "gemini-1.5-flash": ModelPricing(0.075, 0.30),
         "gemini-1.5-pro": ModelPricing(1.25, 5.00),
         "gemini-2.0-flash-exp": ModelPricing(0.075, 0.30),

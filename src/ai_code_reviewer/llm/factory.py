@@ -181,8 +181,8 @@ def create_model_client(
     Args:
         settings: Application settings
         model_type: Type of model to use:
-            - "fast": Quick reviews (gemini-1.5-flash)
-            - "thorough": Detailed reviews (gemini-1.5-pro)
+            - "fast": Quick reviews (gemini-2.5-flash)
+            - "thorough": Detailed reviews (gemini-2.5-pro)
 
     Returns:
         Configured model client
