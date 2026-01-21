@@ -13,7 +13,7 @@ class PromptParameters(BaseModel):
 
     temperature: float = Field(default=0.1, ge=0.0, le=2.0, description="Sampling temperature")
     max_output_tokens: int = Field(
-        default=8192, ge=1, le=32768, description="Maximum output tokens"
+        default=16384, ge=1, le=32768, description="Maximum output tokens"
     )
     top_p: float = Field(default=0.95, ge=0.0, le=1.0, description="Top-p sampling")
     top_k: int | None = Field(default=None, ge=1, description="Top-k sampling")

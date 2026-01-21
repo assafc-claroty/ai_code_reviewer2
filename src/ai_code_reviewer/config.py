@@ -74,7 +74,7 @@ class Settings(BaseSettings):  # type: ignore[misc]  # pydantic-settings stub mi
     )
 
     # Context settings
-    max_context_tokens: int = Field(default=100000, description="Maximum tokens for context")
+    max_context_tokens: int = Field(default=150000, description="Maximum tokens for context")
     max_related_files: int = Field(default=20, description="Maximum related files to include")
 
     # Review settings

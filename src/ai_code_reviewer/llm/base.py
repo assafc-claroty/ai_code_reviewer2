@@ -18,7 +18,7 @@ class GenerationConfig:
     """Configuration for LLM generation."""
 
     temperature: float = 0.1
-    max_output_tokens: int = 16384
+    max_output_tokens: int = 24000
     top_p: float = 0.95
     top_k: int | None = None
     stop_sequences: list[str] = field(default_factory=list)

@@ -28,7 +28,7 @@ services:
       - GEMINI_MODEL=gemini-2.5-flash
       - GEMINI_MODEL_THOROUGH=gemini-2.5-pro
       # Context/Review settings
-      - MAX_CONTEXT_TOKENS=100000
+      - MAX_CONTEXT_TOKENS=150000
       - MAX_RELATED_FILES=20
       - REVIEW_TIMEOUT_SECONDS=300
       - MAX_RETRIES=3
