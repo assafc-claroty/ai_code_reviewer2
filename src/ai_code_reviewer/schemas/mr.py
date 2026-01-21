@@ -1,6 +1,7 @@
 """Merge Request / Pull Request schemas."""
 
 from datetime import datetime
+from enum import Enum
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -67,7 +68,7 @@ class MRChanges(BaseModel):
     changes: list[ChangedFile] = Field(default_factory=list, description="List of changed files")
 
 
-class MergeRequestState(str):
+class MergeRequestState(str, Enum):
     """MR state values."""
 
     OPENED = "opened"

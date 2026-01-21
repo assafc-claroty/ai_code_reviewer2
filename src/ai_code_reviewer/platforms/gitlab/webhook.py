@@ -14,6 +14,9 @@ logger = structlog.get_logger(__name__)
 # Actions that should trigger a review
 REVIEWABLE_ACTIONS = {"open", "reopen", "update"}
 
+# Actions that indicate MR is no longer active (explicit ignore)
+TERMINAL_ACTIONS = {"close", "merge"}
+
 
 class GitLabWebhookParser(WebhookParser):
     """Parser for GitLab webhook payloads."""
@@ -51,7 +54,15 @@ class GitLabWebhookParser(WebhookParser):
 
         # Check if this action should trigger a review
         if action not in REVIEWABLE_ACTIONS:
-            self._logger.debug("Ignoring non-reviewable action", action=action)
+            if action in TERMINAL_ACTIONS:
+                self._logger.info(
+                    "Ignoring MR event - MR is closed or merged",
+                    action=action,
+                    mr_iid=attrs.get("iid"),
+                    project_id=project.get("id"),
+                )
+            else:
+                self._logger.debug("Ignoring non-reviewable action", action=action)
             return None
 
         # Skip draft MRs

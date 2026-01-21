@@ -127,6 +127,7 @@ class ReviewRunStatus(str, Enum):
     RUNNING = "running"
     COMPLETED = "completed"
     FAILED = "failed"
+    SKIPPED = "skipped"
 
 
 class ReviewTrigger(str, Enum):
@@ -156,6 +157,7 @@ class ReviewRun(BaseModel):
     context_artifact_id: str | None = Field(default=None, description="ID of the context artifact")
     result: ReviewResult | None = Field(default=None, description="Review result")
     error: str | None = Field(default=None, description="Error message if failed")
+    skip_reason: str | None = Field(default=None, description="Reason review was skipped")
     metrics: RunMetrics | None = Field(default=None, description="Run metrics")
 
 

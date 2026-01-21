@@ -21,7 +21,7 @@ from ai_code_reviewer.review.metrics import MetricsAggregator, create_metrics_ag
 from ai_code_reviewer.review.result_builder import create_result_builder
 from ai_code_reviewer.review.synthesizer import ReviewSynthesizer, SynthesisResult
 from ai_code_reviewer.schemas.context import ContextArtifact
-from ai_code_reviewer.schemas.mr import MergeRequest, MRChanges, ReviewRequest
+from ai_code_reviewer.schemas.mr import MergeRequest, MergeRequestState, MRChanges, ReviewRequest
 from ai_code_reviewer.schemas.review import (
     ReviewResult,
     ReviewRun,
@@ -32,6 +32,8 @@ from ai_code_reviewer.schemas.review import (
 from ai_code_reviewer.utils.timing import elapsed_ms
 
 logger = structlog.get_logger(__name__)
+
+NON_REVIEWABLE_STATES = {MergeRequestState.CLOSED, MergeRequestState.MERGED}
 
 
 class ReviewOrchestrator:
@@ -90,6 +92,10 @@ class ReviewOrchestrator:
 
         try:
             mr, changes = await self._fetch_mr_data(request, log)
+
+            if not self._is_mr_reviewable(mr):
+                return self._handle_skipped_review(run, mr, log)
+
             if not changes.changes:
                 return self._handle_empty_changes(run, run_id, mr, log)
 
@@ -129,6 +135,27 @@ class ReviewOrchestrator:
             mr_iid=request.mr_iid,
         )
         return mr, changes
+
+    def _is_mr_reviewable(self, mr: MergeRequest) -> bool:
+        """Check if the MR is in a reviewable state."""
+        try:
+            state = MergeRequestState(mr.state)
+            return state not in NON_REVIEWABLE_STATES
+        except ValueError:
+            return True
+
+    def _handle_skipped_review(
+        self,
+        run: ReviewRun,
+        mr: MergeRequest,
+        log: structlog.stdlib.BoundLogger,
+    ) -> ReviewRun:
+        """Handle MR that should be skipped (closed/merged)."""
+        log.info("Skipping review for non-open MR", state=mr.state)
+        run.status = ReviewRunStatus.SKIPPED
+        run.skip_reason = f"MR is {mr.state}"
+        run.completed_at = datetime.now(UTC)
+        return run
 
     def _handle_empty_changes(
         self,

@@ -1,12 +1,25 @@
 """Tests for review components."""
 
+from datetime import UTC, datetime
+from unittest.mock import AsyncMock, Mock
+
 import pytest
 from pydantic import ValidationError
 
 from ai_code_reviewer.review.deduplicator import CommentDeduplicator
+from ai_code_reviewer.review.orchestrator import ReviewOrchestrator
+from ai_code_reviewer.schemas.mr import (
+    Author,
+    DiffRefs,
+    MergeRequest,
+    MergeRequestState,
+    MRChanges,
+    ReviewRequest,
+)
 from ai_code_reviewer.schemas.review import (
     Category,
     FileFinding,
+    ReviewRunStatus,
     ReviewSummary,
     Severity,
 )
@@ -157,3 +170,151 @@ class TestCommentDeduplicator:
         unique = dedup.deduplicate_findings(findings)
 
         assert len(unique) == 2
+
+
+class TestReviewOrchestratorStateCheck:
+    """Tests for orchestrator MR state validation."""
+
+    @pytest.fixture
+    def mock_context_fetcher(self) -> AsyncMock:
+        return AsyncMock()
+
+    @pytest.fixture
+    def mock_model_client(self) -> Mock:
+        client = Mock()
+        client.model_name = "test-model"
+        return client
+
+    @pytest.fixture
+    def mock_comment_publisher(self) -> AsyncMock:
+        return AsyncMock()
+
+    @pytest.fixture
+    def mock_prompt_store(self) -> Mock:
+        return Mock()
+
+    @pytest.fixture
+    def orchestrator(
+        self,
+        mock_context_fetcher: AsyncMock,
+        mock_model_client: Mock,
+        mock_comment_publisher: AsyncMock,
+        mock_prompt_store: Mock,
+    ) -> ReviewOrchestrator:
+        return ReviewOrchestrator(
+            context_fetcher=mock_context_fetcher,
+            model_client=mock_model_client,
+            comment_publisher=mock_comment_publisher,
+            prompt_store=mock_prompt_store,
+        )
+
+    @pytest.fixture
+    def sample_review_request(self) -> ReviewRequest:
+        return ReviewRequest(
+            platform="gitlab",
+            project_id=123,
+            mr_iid=456,
+            project_path="org/repo",
+            action="open",
+            sha="a" * 40,
+            source_branch="feature/test",
+            target_branch="main",
+            title="Test MR",
+            author_username="testuser",
+            force=False,
+        )
+
+    def _create_mr_with_state(self, state: str) -> MergeRequest:
+        now = datetime.now(UTC)
+        return MergeRequest(
+            id=1,
+            iid=456,
+            project_id=123,
+            title="Test MR",
+            state=state,
+            source_branch="feature/test",
+            target_branch="main",
+            author=Author(id=1, username="testuser", name="Test User"),
+            created_at=now,
+            updated_at=now,
+            web_url="https://gitlab.com/org/repo/-/merge_requests/456",
+            sha="a" * 40,
+            diff_refs=DiffRefs(
+                base_sha="b" * 40,
+                head_sha="a" * 40,
+                start_sha="c" * 40,
+            ),
+        )
+
+    @pytest.mark.asyncio
+    async def test_review_skipped_for_closed_mr(
+        self,
+        orchestrator: ReviewOrchestrator,
+        mock_context_fetcher: AsyncMock,
+        sample_review_request: ReviewRequest,
+    ) -> None:
+        closed_mr = self._create_mr_with_state(MergeRequestState.CLOSED)
+        mock_context_fetcher.get_merge_request.return_value = closed_mr
+        mock_context_fetcher.get_merge_request_changes.return_value = MRChanges(changes=[])
+
+        result = await orchestrator.review(sample_review_request)
+
+        assert result.status == ReviewRunStatus.SKIPPED
+        assert result.skip_reason == "MR is closed"
+        assert result.result is None
+
+    @pytest.mark.asyncio
+    async def test_review_skipped_for_merged_mr(
+        self,
+        orchestrator: ReviewOrchestrator,
+        mock_context_fetcher: AsyncMock,
+        sample_review_request: ReviewRequest,
+    ) -> None:
+        merged_mr = self._create_mr_with_state(MergeRequestState.MERGED)
+        mock_context_fetcher.get_merge_request.return_value = merged_mr
+        mock_context_fetcher.get_merge_request_changes.return_value = MRChanges(changes=[])
+
+        result = await orchestrator.review(sample_review_request)
+
+        assert result.status == ReviewRunStatus.SKIPPED
+        assert result.skip_reason == "MR is merged"
+        assert result.result is None
+
+    @pytest.mark.asyncio
+    async def test_review_proceeds_for_opened_mr(
+        self,
+        orchestrator: ReviewOrchestrator,
+        mock_context_fetcher: AsyncMock,
+        sample_review_request: ReviewRequest,
+    ) -> None:
+        opened_mr = self._create_mr_with_state(MergeRequestState.OPENED)
+        mock_context_fetcher.get_merge_request.return_value = opened_mr
+        mock_context_fetcher.get_merge_request_changes.return_value = MRChanges(changes=[])
+
+        result = await orchestrator.review(sample_review_request)
+
+        assert result.status == ReviewRunStatus.COMPLETED
+        assert result.skip_reason is None
+
+
+class TestMergeRequestStateEnum:
+    """Tests for MergeRequestState enum."""
+
+    def test_state_values(self) -> None:
+        assert MergeRequestState.OPENED == "opened"
+        assert MergeRequestState.CLOSED == "closed"
+        assert MergeRequestState.MERGED == "merged"
+
+    def test_state_is_str(self) -> None:
+        assert isinstance(MergeRequestState.OPENED, str)
+        assert isinstance(MergeRequestState.CLOSED, str)
+        assert isinstance(MergeRequestState.MERGED, str)
+
+    def test_state_from_string(self) -> None:
+        assert MergeRequestState("opened") == MergeRequestState.OPENED
+        assert MergeRequestState("closed") == MergeRequestState.CLOSED
+        assert MergeRequestState("merged") == MergeRequestState.MERGED
+
+    def test_invalid_state_raises_error(self) -> None:
+        with pytest.raises(ValueError):
+            MergeRequestState("invalid")
