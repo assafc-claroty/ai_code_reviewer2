@@ -5,6 +5,7 @@ import pytest
 from ai_code_reviewer.llm.base import (
     GenerationConfig,
     ModelError,
+    OutputTruncatedError,
     RateLimitError,
     TokenUsage,
 )
@@ -96,6 +97,29 @@ class TestModelError:
 
         assert error.is_retryable is True
         assert error.retry_after_seconds == 60
+
+    def test_output_truncated_error(self) -> None:
+        """Test OutputTruncatedError."""
+        error = OutputTruncatedError(
+            "Output truncated",
+            finish_reason="MAX_TOKENS",
+            raw_output='{"partial": "json',
+            model="gemini-2.5-flash",
+        )
+
+        assert error.is_retryable is True
+        assert error.finish_reason == "MAX_TOKENS"
+        assert error.raw_output == '{"partial": "json'
+        assert error.model == "gemini-2.5-flash"
+
+    def test_output_truncated_error_is_retryable(self) -> None:
+        """Test that OutputTruncatedError is always retryable."""
+        error = OutputTruncatedError(
+            "Output truncated",
+            finish_reason="LENGTH",
+        )
+
+        assert is_retryable_error(error) is True
 
 
 class TestRetryLogic:

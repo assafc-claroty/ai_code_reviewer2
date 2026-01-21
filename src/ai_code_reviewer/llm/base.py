@@ -244,3 +244,18 @@ class SchemaValidationError(ModelError):
     def __init__(self, message: str, raw_output: str | None = None, **kwargs: Any) -> None:
         super().__init__(message, is_retryable=False, **kwargs)
         self.raw_output = raw_output
+
+
+class OutputTruncatedError(ModelError):
+    """Output was truncated before completion."""
+
+    def __init__(
+        self,
+        message: str,
+        finish_reason: str,
+        raw_output: str | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(message, is_retryable=True, **kwargs)
+        self.finish_reason = finish_reason
+        self.raw_output = raw_output

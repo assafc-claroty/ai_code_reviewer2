@@ -19,6 +19,7 @@ from ai_code_reviewer.llm.base import (
     GenerationResult,
     ModelClient,
     ModelError,
+    OutputTruncatedError,
     RateLimitError,
     SchemaValidationError,
     TextGenerationResult,
@@ -110,7 +111,13 @@ class BaseGoogleModelClient(ModelClient):
         try:
             response, latency_ms = await self._call_model(prompt, gen_config)
             return self._build_structured_result(response, output_schema, latency_ms)
-        except (SchemaValidationError, RateLimitError, ContextLengthError, ModelError):
+        except (
+            SchemaValidationError,
+            RateLimitError,
+            ContextLengthError,
+            OutputTruncatedError,
+            ModelError,
+        ):
             raise
         except Exception as e:
             self._error_handler.handle_error(e)
@@ -144,6 +151,10 @@ class BaseGoogleModelClient(ModelClient):
     ) -> GenerationResult[T]:
         """Build structured generation result from response."""
         raw_text = response.text
+        finish_reason = self._response_parser.get_finish_reason(response)
+
+        self._check_finish_reason(finish_reason, raw_text)
+
         content = self._response_parser.parse_structured_output(
             raw_text, output_schema, self._model_name
         )
@@ -161,10 +172,34 @@ class BaseGoogleModelClient(ModelClient):
             raw_text=raw_text,
             usage=usage,
             model=self._model_name,
-            finish_reason=self._response_parser.get_finish_reason(response),
+            finish_reason=finish_reason,
             latency_ms=latency_ms,
             timestamp=datetime.now(UTC),
         )
+
+    _TRUNCATION_FINISH_REASONS = frozenset({"MAX_TOKENS", "LENGTH", "max_tokens", "length"})
+    _COMPLETE_FINISH_REASONS = frozenset({"STOP", "stop", "end_turn"})
+
+    def _check_finish_reason(self, finish_reason: str, raw_text: str) -> None:
+        """Check if generation completed successfully or was truncated."""
+        if finish_reason in self._TRUNCATION_FINISH_REASONS:
+            self._logger.warning(
+                "Output truncated due to token limit",
+                finish_reason=finish_reason,
+                output_length=len(raw_text),
+            )
+            raise OutputTruncatedError(
+                f"Output truncated: finish_reason={finish_reason}",
+                finish_reason=finish_reason,
+                raw_output=raw_text,
+                model=self._model_name,
+            )
+
+        if finish_reason not in self._COMPLETE_FINISH_REASONS:
+            self._logger.warning(
+                "Unexpected finish reason",
+                finish_reason=finish_reason,
+            )
 
     async def generate_text(
         self,

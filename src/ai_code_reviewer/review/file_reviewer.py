@@ -10,6 +10,7 @@ from ai_code_reviewer.llm.base import (
     GenerationResult,
     ModelClient,
     ModelError,
+    OutputTruncatedError,
     RateLimitError,
     SchemaValidationError,
 )
@@ -68,7 +69,7 @@ class FileReviewer:
         try:
             result = await self._model.generate(prompt=prompt, output_schema=FileReviewOutput)
             return self._build_result(file_context, result, log)
-        except (SchemaValidationError, ContextLengthError) as e:
+        except (SchemaValidationError, ContextLengthError, OutputTruncatedError) as e:
             return self._handle_recoverable_error(e, log)
         except RateLimitError:
             raise
@@ -108,11 +109,18 @@ class FileReviewer:
 
     def _handle_recoverable_error(
         self,
-        error: SchemaValidationError | ContextLengthError,
+        error: SchemaValidationError | ContextLengthError | OutputTruncatedError,
         log: "structlog.stdlib.BoundLogger",
     ) -> FileReviewResult:
         """Handle errors that should skip the file without failing."""
-        if isinstance(error, SchemaValidationError):
+        if isinstance(error, OutputTruncatedError):
+            log.warning(
+                "LLM output truncated",
+                error=str(error),
+                finish_reason=error.finish_reason,
+                raw_output=error.raw_output[:500] if error.raw_output else None,
+            )
+        elif isinstance(error, SchemaValidationError):
             log.warning(
                 "LLM output validation failed",
                 error=str(error),
