@@ -44,7 +44,7 @@ class FileFinding(BaseModel):
     message: str = Field(min_length=1, max_length=2000, description="Description of the issue")
     suggestion: str | None = Field(default=None, max_length=2000, description="Suggested fix")
     code_snippet: str | None = Field(
-        default=None, max_length=500, description="Relevant code snippet"
+        default=None, max_length=2000, description="Relevant code snippet"
     )
     is_blocking: bool = Field(default=False, description="Whether this blocks merge")
 
