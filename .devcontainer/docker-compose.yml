@@ -1,0 +1,81 @@
+# Development environment with PostgreSQL and Redis services
+version: "3.9"
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      - ..:/workspace:cached
+    command: sleep infinity
+    environment:
+      # Application settings
+      - APP_ENV=development
+      - DEBUG=true
+      - LOG_LEVEL=DEBUG
+      - HOST=0.0.0.0
+      - PORT=8000
+      # Database/Redis (pointing to compose services)
+      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@db:5432/ai_code_reviewer
+      - REDIS_URL=redis://redis:6379/0
+      # GitLab settings
+      - GITLAB_URL=https://gitlab.com
+      - GITLAB_TOKEN=${GITLAB_TOKEN}
+      - GITLAB_WEBHOOK_SECRET=${GITLAB_WEBHOOK_SECRET:-}
+      # Gemini settings
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - GEMINI_MODEL=gemini-1.5-flash
+      - GEMINI_MODEL_THOROUGH=gemini-1.5-pro
+      # Context/Review settings
+      - MAX_CONTEXT_TOKENS=100000
+      - MAX_RELATED_FILES=20
+      - REVIEW_TIMEOUT_SECONDS=300
+      - MAX_RETRIES=3
+      # Observability
+      - ENABLE_METRICS=true
+      - ENABLE_TRACING=false
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - devnet
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=ai_code_reviewer
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - devnet
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - devnet
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  devnet:
