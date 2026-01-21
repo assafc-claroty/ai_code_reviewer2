@@ -135,6 +135,7 @@ class CommentPublisher(ABC):
         mr_iid: int,
         comments: list[InlineComment],
         diff_refs: dict[str, str],
+        mr_changes: MRChanges | None = None,
     ) -> int:
         """Publish inline comments.
 
@@ -143,6 +144,7 @@ class CommentPublisher(ABC):
             mr_iid: Merge request internal ID
             comments: List of inline comments to publish
             diff_refs: Dictionary with base_sha, start_sha, head_sha
+            mr_changes: Optional MR changes for accurate diff positioning
 
         Returns:
             Number of comments published (may be less due to deduplication).

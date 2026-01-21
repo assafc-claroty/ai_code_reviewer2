@@ -7,8 +7,9 @@ import structlog
 
 from ai_code_reviewer.platforms.base import CommentPublisher
 from ai_code_reviewer.platforms.gitlab.client import GitLabClient
-from ai_code_reviewer.schemas.mr import DiffPosition
+from ai_code_reviewer.schemas.mr import DiffPosition, MRChanges
 from ai_code_reviewer.schemas.review import InlineComment
+from ai_code_reviewer.utils.diff import FileDiffMapping, LineType, parse_diff_mapping
 
 logger = structlog.get_logger(__name__)
 
@@ -51,22 +52,33 @@ class GitLabPublisher(CommentPublisher):
         mr_iid: int,
         comments: list[InlineComment],
         diff_refs: dict[str, str],
+        mr_changes: MRChanges | None = None,
     ) -> int:
         """Publish inline comments with deduplication."""
         if not comments:
             return 0
 
+        diff_mappings = self._build_diff_mappings(mr_changes) if mr_changes else {}
         existing_signatures = await self.get_existing_comment_signatures(project_id, mr_iid)
         published_count = 0
 
         for comment in comments:
             if await self._try_publish_comment(
-                comment, diff_refs, existing_signatures, project_id, mr_iid
+                comment, diff_refs, existing_signatures, project_id, mr_iid, diff_mappings
             ):
                 published_count += 1
 
         self._log_publish_summary(len(comments), published_count)
         return published_count
+
+    def _build_diff_mappings(self, mr_changes: MRChanges) -> dict[str, FileDiffMapping]:
+        mappings: dict[str, FileDiffMapping] = {}
+        for change in mr_changes.changes:
+            mapping = parse_diff_mapping(change.diff, change.new_path)
+            mappings[change.new_path] = mapping
+            if change.old_path != change.new_path:
+                mappings[change.old_path] = mapping
+        return mappings
 
     async def _try_publish_comment(
         self,
@@ -75,6 +87,7 @@ class GitLabPublisher(CommentPublisher):
         existing_signatures: set[str],
         project_id: int,
         mr_iid: int,
+        diff_mappings: dict[str, FileDiffMapping],
     ) -> bool:
         """Try to publish a single comment. Returns True if published."""
         signature = self._generate_comment_signature(comment)
@@ -85,7 +98,15 @@ class GitLabPublisher(CommentPublisher):
             )
             return False
 
-        position = self._build_position(comment, diff_refs)
+        position = self._build_position(comment, diff_refs, diff_mappings)
+        if position is None:
+            self._logger.debug(
+                "Skipping comment on line not in diff",
+                file=comment.file_path,
+                line=comment.line,
+            )
+            return False
+
         body = self._build_comment_body(comment, signature)
 
         try:
@@ -105,8 +126,33 @@ class GitLabPublisher(CommentPublisher):
             )
             return False
 
-    def _build_position(self, comment: InlineComment, diff_refs: dict[str, str]) -> DiffPosition:
-        """Build diff position for inline comment."""
+    def _build_position(
+        self,
+        comment: InlineComment,
+        diff_refs: dict[str, str],
+        diff_mappings: dict[str, FileDiffMapping],
+    ) -> DiffPosition | None:
+        """Build diff position for inline comment.
+
+        Returns None if the line is not in the diff (cannot comment on it).
+        """
+        file_mapping = diff_mappings.get(comment.file_path)
+
+        old_line: int | None = None
+        new_line: int | None = comment.line
+
+        if file_mapping:
+            line_info = file_mapping.get_position(comment.line)
+            if line_info is None:
+                return None
+
+            if line_info.line_type == LineType.ADDED:
+                old_line = None
+                new_line = line_info.new_line
+            elif line_info.line_type == LineType.CONTEXT:
+                old_line = line_info.old_line
+                new_line = line_info.new_line
+
         return DiffPosition(
             base_sha=diff_refs["base_sha"],
             start_sha=diff_refs["start_sha"],
@@ -114,8 +160,8 @@ class GitLabPublisher(CommentPublisher):
             old_path=comment.file_path,
             new_path=comment.file_path,
             position_type="text",
-            new_line=comment.line,
-            old_line=None,
+            new_line=new_line,
+            old_line=old_line,
         )
 
     def _build_comment_body(self, comment: InlineComment, signature: str) -> str:

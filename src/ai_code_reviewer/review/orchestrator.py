@@ -169,7 +169,7 @@ class ReviewOrchestrator:
         file_results, synthesis, llm_ms = await self._run_reviews(context, log)
         review_result = self._result_builder.build(run_id, mr, file_results, synthesis)
 
-        publish_ms = await self._publish_and_measure(mr, review_result, log)
+        publish_ms = await self._publish_and_measure(mr, changes, review_result, log)
         metrics = self._calculate_metrics(
             file_results, synthesis, context, context_ms, llm_ms, publish_ms, start_time
         )
@@ -247,13 +247,14 @@ class ReviewOrchestrator:
     async def _publish_and_measure(
         self,
         mr: MergeRequest,
+        changes: MRChanges,
         review_result: ReviewResult,
         log: structlog.stdlib.BoundLogger,
     ) -> int:
         """Publish review results and return elapsed time in ms."""
         log.debug("Publishing comments")
         publish_start = datetime.now(UTC)
-        await self._publish_results(mr, review_result)
+        await self._publish_results(mr, changes, review_result)
         return elapsed_ms(publish_start)
 
     def _calculate_metrics(
@@ -290,7 +291,9 @@ class ReviewOrchestrator:
         run.completed_at = datetime.now(UTC)
         return run
 
-    async def _publish_results(self, mr: MergeRequest, result: ReviewResult) -> None:
+    async def _publish_results(
+        self, mr: MergeRequest, changes: MRChanges, result: ReviewResult
+    ) -> None:
         """Publish review results using injected publisher."""
         summary_text = self._formatter.format_summary(result)
         await self._publisher.publish_summary(
@@ -308,6 +311,7 @@ class ReviewOrchestrator:
                 mr_iid=mr.iid,
                 comments=result.inline_comments,
                 diff_refs=diff_refs,
+                mr_changes=changes,
             )
 
     def _complete_run(self, run: ReviewRun, result: ReviewResult, metrics: RunMetrics) -> ReviewRun:
