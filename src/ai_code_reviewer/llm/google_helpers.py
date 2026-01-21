@@ -21,9 +21,9 @@ from ai_code_reviewer.schemas.prompts import AssembledPrompt
 T = TypeVar("T", bound=BaseModel)
 
 
-_UNSUPPORTED_SCHEMA_KEYS = frozenset(
+_UNSUPPORTED_METADATA_KEYS = frozenset(
     {
-        # Schema structure
+        # Schema structure metadata (not property names)
         "$defs",
         "definitions",
         "title",
@@ -53,25 +53,66 @@ _UNSUPPORTED_SCHEMA_KEYS = frozenset(
 )
 
 
+def _resolve_anyof(anyof_list: list[dict[str, Any]]) -> dict[str, Any]:
+    """Resolve anyOf union types by picking the non-null type.
+
+    Google's Gemini API doesn't support anyOf in response schemas.
+    For optional fields (T | None), we extract the non-null type.
+    """
+    for option in anyof_list:
+        if option.get("type") != "null":
+            return option
+    return {"type": "string"}
+
+
 def pydantic_to_google_schema(model: type[BaseModel]) -> dict[str, Any]:
-    """Convert Pydantic model to Google-compatible JSON schema."""
+    """Convert Pydantic model to Google-compatible JSON schema.
+
+    Handles:
+    - Resolving $ref references to $defs
+    - Converting anyOf unions (e.g., str | None) to single types
+    - Filtering unsupported metadata keys while preserving property names
+    """
     schema = model.model_json_schema()
 
-    def simplify_schema(obj: dict[str, Any]) -> dict[str, Any]:
+    def simplify_schema(
+        obj: dict[str, Any],
+        *,
+        is_properties_dict: bool = False,
+    ) -> dict[str, Any]:
+        """Recursively simplify schema for Google API compatibility.
+
+        Args:
+            obj: Schema object to simplify
+            is_properties_dict: True when processing the 'properties' dict,
+                                where keys are property names (not metadata)
+        """
         result: dict[str, Any] = {}
 
         for key, value in obj.items():
-            if key in _UNSUPPORTED_SCHEMA_KEYS:
+            # Skip unsupported metadata keys, but NOT when key is a property name
+            if key in _UNSUPPORTED_METADATA_KEYS and not is_properties_dict:
                 continue
 
+            # Resolve $ref references
             if key == "$ref":
                 ref_path = value.split("/")[-1]
                 if "$defs" in schema and ref_path in schema["$defs"]:
                     return simplify_schema(schema["$defs"][ref_path])
                 continue
 
+            # Handle anyOf unions (e.g., Optional[str] -> str | None)
+            if key == "anyOf" and isinstance(value, list):
+                resolved = _resolve_anyof(value)
+                # Merge the resolved type into result
+                simplified = simplify_schema(resolved)
+                result.update(simplified)
+                continue
+
             if isinstance(value, dict):
-                result[key] = simplify_schema(value)
+                # Track when we're entering the 'properties' dict
+                next_is_properties = key == "properties"
+                result[key] = simplify_schema(value, is_properties_dict=next_is_properties)
             elif isinstance(value, list):
                 result[key] = [
                     simplify_schema(item) if isinstance(item, dict) else item for item in value

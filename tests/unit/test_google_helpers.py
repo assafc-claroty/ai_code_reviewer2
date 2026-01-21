@@ -44,6 +44,22 @@ class ModelWithConstraints(BaseModel):
     score: int = Field(ge=0, le=100)
 
 
+class ModelWithOptionalFields(BaseModel):
+    """Model with optional fields that generate anyOf in JSON schema."""
+
+    required_field: str
+    optional_string: str | None = None
+    optional_int: int | None = None
+
+
+class ModelWithDescriptionProperty(BaseModel):
+    """Model with a property named 'description' - tests that property names aren't filtered."""
+
+    title: str
+    description: str
+    category: str
+
+
 class TestPydanticToGoogleSchema:
     """Tests for pydantic_to_google_schema function."""
 
@@ -88,6 +104,47 @@ class TestPydanticToGoogleSchema:
         score_schema = schema["properties"]["score"]
         assert "minimum" not in score_schema
         assert "maximum" not in score_schema
+
+    def test_handles_optional_fields_anyof(self) -> None:
+        """Test that anyOf unions (str | None) are resolved to non-null type."""
+        schema = pydantic_to_google_schema(ModelWithOptionalFields)
+
+        assert "properties" in schema
+        optional_str = schema["properties"]["optional_string"]
+        optional_int = schema["properties"]["optional_int"]
+
+        # anyOf should be resolved, not present
+        assert "anyOf" not in optional_str
+        assert "anyOf" not in optional_int
+
+        # Should have the non-null type
+        assert optional_str.get("type") == "string"
+        assert optional_int.get("type") == "integer"
+
+    def test_preserves_property_named_description(self) -> None:
+        """Test that 'description' as a property NAME is preserved."""
+        schema = pydantic_to_google_schema(ModelWithDescriptionProperty)
+
+        assert "properties" in schema
+        # 'description' property should exist
+        assert "description" in schema["properties"]
+        # It should have type info
+        assert schema["properties"]["description"].get("type") == "string"
+        # All properties should be in required
+        assert "description" in schema.get("required", [])
+
+    def test_removes_description_metadata_but_keeps_property(self) -> None:
+        """Test that description metadata is removed but property names preserved."""
+        schema = pydantic_to_google_schema(ModelWithDescriptionProperty)
+
+        # The 'description' metadata key on individual properties should be removed
+        for prop_name, prop_schema in schema["properties"].items():
+            assert (
+                "description" not in prop_schema
+            ), f"Property '{prop_name}' should not have 'description' metadata"
+
+        # But the 'description' property itself must exist
+        assert "description" in schema["properties"]
 
 
 class TestGoogleRequestBuilder:
