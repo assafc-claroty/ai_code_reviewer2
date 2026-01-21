@@ -48,7 +48,8 @@
   "portsAttributes": {
     "8000": {
       "label": "AI Code Reviewer API",
-      "onAutoForward": "notify"
+      "onAutoForward": "notify",
+      "visibility": "public"
     },
     "5432": {
       "label": "PostgreSQL",
