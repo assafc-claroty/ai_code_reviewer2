@@ -15,6 +15,7 @@ from ai_code_reviewer.llm.base import (
     SchemaValidationError,
 )
 from ai_code_reviewer.prompts.assembler import PromptAssembler
+from ai_code_reviewer.review.validators import salvage_findings_from_raw_output
 from ai_code_reviewer.schemas.context import ContextArtifact, FileContext
 from ai_code_reviewer.schemas.review import FileFinding, FileReviewOutput
 
@@ -70,7 +71,7 @@ class FileReviewer:
             result = await self._model.generate(prompt=prompt, output_schema=FileReviewOutput)
             return self._build_result(file_context, result, log)
         except (SchemaValidationError, ContextLengthError, OutputTruncatedError) as e:
-            return self._handle_recoverable_error(e, log)
+            return self._handle_recoverable_error(e, log, file_context.path)
         except RateLimitError:
             raise
         except ModelError as e:
@@ -111,6 +112,7 @@ class FileReviewer:
         self,
         error: SchemaValidationError | ContextLengthError | OutputTruncatedError,
         log: "structlog.stdlib.BoundLogger",
+        file_path: str,
     ) -> FileReviewResult:
         """Handle errors that should skip the file without failing."""
         if isinstance(error, OutputTruncatedError):
@@ -120,14 +122,35 @@ class FileReviewer:
                 finish_reason=error.finish_reason,
                 raw_output=error.raw_output[:500] if error.raw_output else None,
             )
+            # Try to salvage findings from truncated output
+            if error.raw_output:
+                return self._salvage_findings(error.raw_output, file_path, log)
         elif isinstance(error, SchemaValidationError):
             log.warning(
                 "LLM output validation failed",
                 error=str(error),
                 raw_output=error.raw_output[:500] if error.raw_output else None,
             )
+            # Try to salvage valid findings from raw output
+            if error.raw_output:
+                return self._salvage_findings(error.raw_output, file_path, log)
         else:
             log.warning("File too large for context", error=str(error))
+        return FileReviewResult(findings=[], input_tokens=0, output_tokens=0)
+
+    def _salvage_findings(
+        self,
+        raw_output: str,
+        file_path: str,
+        log: "structlog.stdlib.BoundLogger",
+    ) -> FileReviewResult:
+        """Attempt to salvage valid findings from raw LLM output."""
+        salvaged = salvage_findings_from_raw_output(raw_output)
+        if salvaged:
+            # Ensure file_path is correct on all salvaged findings
+            findings = [self._map_finding(f, file_path) for f in salvaged]
+            log.info("Salvaged findings from invalid output", count=len(findings))
+            return FileReviewResult(findings=findings, input_tokens=0, output_tokens=0)
         return FileReviewResult(findings=[], input_tokens=0, output_tokens=0)
 
     def _handle_model_error(

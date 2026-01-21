@@ -25,6 +25,13 @@ system_prompt: |
   - Include suggestion field when you have a concrete fix
   - Set is_blocking to true for critical/high severity issues that should block merge
 
+  ## Field Constraints
+  - code_snippet: Keep brief (under 500 characters). Show only the relevant portion, not entire functions
+  - message: Maximum 2000 characters. Be concise but complete
+  - suggestion: Maximum 2000 characters. Provide actionable fix
+  - line_start/line_end: Focus on specific line ranges (typically under 50 lines per finding)
+  - If an issue spans many lines, reference the range but include only a representative snippet
+
 parameters:
   temperature: 0.1
   max_output_tokens: 16384
