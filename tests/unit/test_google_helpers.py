@@ -4,7 +4,7 @@ import json
 from unittest.mock import Mock
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ai_code_reviewer.llm.base import (
     ContextLengthError,
@@ -36,6 +36,14 @@ class NestedOutput(BaseModel):
     total: int
 
 
+class ModelWithConstraints(BaseModel):
+    """Model with validation constraints for testing schema simplification."""
+
+    name: str = Field(min_length=1, max_length=100)
+    items: list[str] = Field(min_length=2)
+    score: int = Field(ge=0, le=100)
+
+
 class TestPydanticToGoogleSchema:
     """Tests for pydantic_to_google_schema function."""
 
@@ -65,6 +73,21 @@ class TestPydanticToGoogleSchema:
         assert "properties" in schema
         assert "items" in schema["properties"]
         assert "total" in schema["properties"]
+
+    def test_removes_validation_constraints(self) -> None:
+        """Test that validation constraints unsupported by Gemini are removed."""
+        schema = pydantic_to_google_schema(ModelWithConstraints)
+
+        name_schema = schema["properties"]["name"]
+        assert "minLength" not in name_schema
+        assert "maxLength" not in name_schema
+
+        items_schema = schema["properties"]["items"]
+        assert "minItems" not in items_schema
+
+        score_schema = schema["properties"]["score"]
+        assert "minimum" not in score_schema
+        assert "maximum" not in score_schema
 
 
 class TestGoogleRequestBuilder:

@@ -21,23 +21,47 @@ from ai_code_reviewer.schemas.prompts import AssembledPrompt
 T = TypeVar("T", bound=BaseModel)
 
 
+_UNSUPPORTED_SCHEMA_KEYS = frozenset(
+    {
+        # Schema structure
+        "$defs",
+        "definitions",
+        "title",
+        "description",
+        "examples",
+        "default",
+        # String validation constraints
+        "minLength",
+        "maxLength",
+        "pattern",
+        "format",
+        # Array validation constraints
+        "minItems",
+        "maxItems",
+        "uniqueItems",
+        # Number validation constraints
+        "minimum",
+        "maximum",
+        "exclusiveMinimum",
+        "exclusiveMaximum",
+        "multipleOf",
+        # Object validation constraints
+        "minProperties",
+        "maxProperties",
+        "additionalProperties",
+    }
+)
+
+
 def pydantic_to_google_schema(model: type[BaseModel]) -> dict[str, Any]:
-    """Convert Pydantic model to Google-compatible JSON schema.
-
-    Args:
-        model: Pydantic model class
-
-    Returns:
-        Simplified JSON schema compatible with Google APIs
-    """
+    """Convert Pydantic model to Google-compatible JSON schema."""
     schema = model.model_json_schema()
 
     def simplify_schema(obj: dict[str, Any]) -> dict[str, Any]:
-        """Recursively simplify schema for Google APIs."""
         result: dict[str, Any] = {}
 
         for key, value in obj.items():
-            if key in ("$defs", "definitions", "title", "description", "examples", "default"):
+            if key in _UNSUPPORTED_SCHEMA_KEYS:
                 continue
 
             if key == "$ref":
