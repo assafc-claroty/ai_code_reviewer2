@@ -4,7 +4,7 @@ import json
 from unittest.mock import Mock
 
 import pytest
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from ai_code_reviewer.llm.base import (
     ContextLengthError,
@@ -13,13 +13,10 @@ from ai_code_reviewer.llm.base import (
     SchemaValidationError,
     TokenUsage,
 )
-from ai_code_reviewer.llm.google_helpers import (
+from ai_code_reviewer.llm.helpers import (
     GoogleErrorHandler,
-    GoogleRequestBuilder,
     GoogleResponseParser,
-    pydantic_to_google_schema,
 )
-from ai_code_reviewer.schemas.prompts import AssembledPrompt, PromptParameters
 
 
 class SampleOutput(BaseModel):
@@ -27,188 +24,6 @@ class SampleOutput(BaseModel):
 
     message: str
     count: int
-
-
-class NestedOutput(BaseModel):
-    """Nested model for testing schema conversion."""
-
-    items: list[SampleOutput]
-    total: int
-
-
-class ModelWithConstraints(BaseModel):
-    """Model with validation constraints for testing schema simplification."""
-
-    name: str = Field(min_length=1, max_length=100)
-    items: list[str] = Field(min_length=2)
-    score: int = Field(ge=0, le=100)
-
-
-class ModelWithOptionalFields(BaseModel):
-    """Model with optional fields that generate anyOf in JSON schema."""
-
-    required_field: str
-    optional_string: str | None = None
-    optional_int: int | None = None
-
-
-class ModelWithDescriptionProperty(BaseModel):
-    """Model with a property named 'description' - tests that property names aren't filtered."""
-
-    title: str
-    description: str
-    category: str
-
-
-class TestPydanticToGoogleSchema:
-    """Tests for pydantic_to_google_schema function."""
-
-    def test_simple_model_conversion(self) -> None:
-        """Test converting a simple Pydantic model to Google schema."""
-        schema = pydantic_to_google_schema(SampleOutput)
-
-        assert "type" in schema
-        assert schema["type"] == "object"
-        assert "properties" in schema
-        assert "message" in schema["properties"]
-        assert "count" in schema["properties"]
-
-    def test_removes_unsupported_keys(self) -> None:
-        """Test that unsupported keys like title, description are removed."""
-        schema = pydantic_to_google_schema(SampleOutput)
-
-        assert "title" not in schema
-        assert "description" not in schema
-        assert "$defs" not in schema
-        assert "definitions" not in schema
-
-    def test_nested_model_conversion(self) -> None:
-        """Test converting a nested Pydantic model."""
-        schema = pydantic_to_google_schema(NestedOutput)
-
-        assert "properties" in schema
-        assert "items" in schema["properties"]
-        assert "total" in schema["properties"]
-
-    def test_removes_validation_constraints(self) -> None:
-        """Test that validation constraints unsupported by Gemini are removed."""
-        schema = pydantic_to_google_schema(ModelWithConstraints)
-
-        name_schema = schema["properties"]["name"]
-        assert "minLength" not in name_schema
-        assert "maxLength" not in name_schema
-
-        items_schema = schema["properties"]["items"]
-        assert "minItems" not in items_schema
-
-        score_schema = schema["properties"]["score"]
-        assert "minimum" not in score_schema
-        assert "maximum" not in score_schema
-
-    def test_handles_optional_fields_anyof(self) -> None:
-        """Test that anyOf unions (str | None) are resolved with nullable: true."""
-        schema = pydantic_to_google_schema(ModelWithOptionalFields)
-
-        assert "properties" in schema
-        optional_str = schema["properties"]["optional_string"]
-        optional_int = schema["properties"]["optional_int"]
-
-        # anyOf should be resolved, not present
-        assert "anyOf" not in optional_str
-        assert "anyOf" not in optional_int
-
-        # Should have the non-null type with nullable: true
-        assert optional_str.get("type") == "string"
-        assert optional_str.get("nullable") is True
-        assert optional_int.get("type") == "integer"
-        assert optional_int.get("nullable") is True
-
-    def test_preserves_property_named_description(self) -> None:
-        """Test that 'description' as a property NAME is preserved."""
-        schema = pydantic_to_google_schema(ModelWithDescriptionProperty)
-
-        assert "properties" in schema
-        # 'description' property should exist
-        assert "description" in schema["properties"]
-        # It should have type info
-        assert schema["properties"]["description"].get("type") == "string"
-        # All properties should be in required
-        assert "description" in schema.get("required", [])
-
-    def test_removes_description_metadata_but_keeps_property(self) -> None:
-        """Test that description metadata is removed but property names preserved."""
-        schema = pydantic_to_google_schema(ModelWithDescriptionProperty)
-
-        # The 'description' metadata key on individual properties should be removed
-        for prop_name, prop_schema in schema["properties"].items():
-            assert (
-                "description" not in prop_schema
-            ), f"Property '{prop_name}' should not have 'description' metadata"
-
-        # But the 'description' property itself must exist
-        assert "description" in schema["properties"]
-
-
-class TestGoogleRequestBuilder:
-    """Tests for GoogleRequestBuilder class."""
-
-    @pytest.fixture
-    def builder(self) -> GoogleRequestBuilder:
-        """Create a request builder instance."""
-        return GoogleRequestBuilder()
-
-    @pytest.fixture
-    def sample_prompt(self) -> AssembledPrompt:
-        """Create a sample prompt for testing."""
-        return AssembledPrompt(
-            system_prompt="You are a helpful assistant.",
-            user_prompt="What is 2 + 2?",
-            parameters=PromptParameters(),
-            prompt_versions={"base": "1.0"},
-        )
-
-    def test_build_contents(
-        self, builder: GoogleRequestBuilder, sample_prompt: AssembledPrompt
-    ) -> None:
-        """Test building contents from prompt."""
-        contents = builder.build_contents(sample_prompt)
-
-        assert len(contents) == 1
-        assert contents[0]["role"] == "user"
-        assert "parts" in contents[0]
-        assert len(contents[0]["parts"]) == 1
-        assert "You are a helpful assistant." in contents[0]["parts"][0]["text"]
-        assert "What is 2 + 2?" in contents[0]["parts"][0]["text"]
-
-    def test_build_base_generation_kwargs(self, builder: GoogleRequestBuilder) -> None:
-        """Test building base generation kwargs."""
-        kwargs = builder.build_base_generation_kwargs(
-            temperature=0.7,
-            max_output_tokens=1024,
-            top_p=0.9,
-            top_k=40,
-        )
-
-        assert kwargs["temperature"] == 0.7
-        assert kwargs["max_output_tokens"] == 1024
-        assert kwargs["top_p"] == 0.9
-        assert kwargs["top_k"] == 40
-        assert "response_mime_type" not in kwargs
-
-    def test_build_base_generation_kwargs_with_mime_type(
-        self, builder: GoogleRequestBuilder
-    ) -> None:
-        """Test building kwargs with response mime type."""
-        kwargs = builder.build_base_generation_kwargs(
-            temperature=0.5,
-            max_output_tokens=2048,
-            top_p=0.95,
-            top_k=None,
-            response_mime_type="application/json",
-        )
-
-        assert kwargs["response_mime_type"] == "application/json"
-        assert kwargs["top_k"] is None
 
 
 class TestGoogleResponseParser:
@@ -272,6 +87,17 @@ class TestGoogleResponseParser:
         reason = parser.get_finish_reason(mock_response)
 
         assert reason == "unknown"
+
+    def test_get_finish_reason_string_enum(self, parser: GoogleResponseParser) -> None:
+        """Test getting finish reason when finish_reason is a string (not enum)."""
+        mock_response = Mock()
+        mock_candidate = Mock()
+        mock_candidate.finish_reason = "STOP"
+        mock_response.candidates = [mock_candidate]
+
+        reason = parser.get_finish_reason(mock_response)
+
+        assert reason == "STOP"
 
     def test_parse_structured_output_success(self, parser: GoogleResponseParser) -> None:
         """Test parsing valid JSON output."""

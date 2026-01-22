@@ -356,7 +356,11 @@ class TestContextBuilderRepoContext:
     ) -> None:
         """Test fallback from README.md to README.rst."""
 
-        async def mock_get_file(_project_id: int, file_path: str, _ref: str) -> str:
+        async def mock_get_file(
+            project_id: int,  # noqa: ARG001
+            file_path: str,
+            ref: str,  # noqa: ARG001
+        ) -> str:
             if file_path == "README.md":
                 raise FileNotFoundError("Not found")
             if file_path == "README.rst":

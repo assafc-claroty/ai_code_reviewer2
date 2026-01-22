@@ -10,7 +10,7 @@ from redis.asyncio import Redis
 
 from ai_code_reviewer.config import Settings, get_settings
 from ai_code_reviewer.context.caching import CachingContextFetcher
-from ai_code_reviewer.llm.gemini import GeminiClient
+from ai_code_reviewer.llm.client import GoogleGenAIClient
 from ai_code_reviewer.platforms.base import ContextFetcher
 from ai_code_reviewer.platforms.gitlab.client import GitLabClient
 from ai_code_reviewer.prompts.store import PromptStore
@@ -131,14 +131,14 @@ ContextFetcherDep = Annotated[ContextFetcher, Depends(get_context_fetcher)]
 
 async def get_model_client(
     config: ConfigDep,
-) -> AsyncGenerator[GeminiClient]:
+) -> AsyncGenerator[GoogleGenAIClient]:
     """Get LLM model client."""
     if config.gemini_api_key is None:
         raise ValueError("GEMINI_API_KEY not configured")
 
-    client = GeminiClient(
-        api_key=config.gemini_api_key.get_secret_value(),
+    client = GoogleGenAIClient(
         model_name=config.gemini_model,
+        api_key=config.gemini_api_key.get_secret_value(),
     )
     try:
         yield client
@@ -146,7 +146,7 @@ async def get_model_client(
         await client.close()
 
 
-ModelClientDep = Annotated[GeminiClient, Depends(get_model_client)]
+ModelClientDep = Annotated[GoogleGenAIClient, Depends(get_model_client)]
 
 
 @lru_cache

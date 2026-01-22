@@ -120,7 +120,7 @@ class ModelClientRegistry:
 @ModelClientRegistry.register("google_ai_studio")
 def _create_gemini_client(settings: Settings, model_type: str) -> ModelClient:
     """Create Google AI Studio Gemini client."""
-    from ai_code_reviewer.llm.gemini import GeminiClient
+    from ai_code_reviewer.llm.client import GoogleGenAIClient
 
     if not settings.gemini_api_key:
         raise ValueError("GEMINI_API_KEY required for Google AI Studio")
@@ -129,9 +129,9 @@ def _create_gemini_client(settings: Settings, model_type: str) -> ModelClient:
         settings.gemini_model_thorough if model_type == "thorough" else settings.gemini_model
     )
 
-    return GeminiClient(
-        api_key=settings.gemini_api_key.get_secret_value(),
+    return GoogleGenAIClient(
         model_name=model_name,
+        api_key=settings.gemini_api_key.get_secret_value(),
     )
 
 
@@ -139,7 +139,7 @@ def _create_gemini_client(settings: Settings, model_type: str) -> ModelClient:
 @ModelClientRegistry.register("vertex_ai")
 def _create_vertex_client(settings: Settings, model_type: str) -> ModelClient:
     """Create Google Vertex AI client."""
-    from ai_code_reviewer.llm.vertex import VertexAIClient
+    from ai_code_reviewer.llm.client import GoogleGenAIClient
 
     if not settings.vertex_project:
         raise ValueError("VERTEX_PROJECT required for Vertex AI")
@@ -148,10 +148,11 @@ def _create_vertex_client(settings: Settings, model_type: str) -> ModelClient:
         settings.gemini_model_thorough if model_type == "thorough" else settings.gemini_model
     )
 
-    return VertexAIClient(
+    return GoogleGenAIClient(
+        model_name=model_name,
+        vertexai=True,
         project=settings.vertex_project,
         location=settings.vertex_location,
-        model_name=model_name,
     )
 
 

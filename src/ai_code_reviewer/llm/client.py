@@ -1,16 +1,17 @@
-"""Base class for Google model clients (Gemini, Vertex AI).
+"""Unified Google GenAI client for both Google AI Studio and Vertex AI.
 
-Provides shared functionality for Google's generative AI APIs,
-following the Open/Closed Principle for extensibility.
+This module provides a single client class that works with both platforms
+using the new unified google-genai SDK.
 """
 
 import time
-from abc import abstractmethod
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Any, TypeVar
 
 import structlog
+from google import genai
+from google.genai import types
 from pydantic import BaseModel
 
 from ai_code_reviewer.llm.base import (
@@ -24,11 +25,9 @@ from ai_code_reviewer.llm.base import (
     SchemaValidationError,
     TextGenerationResult,
 )
-from ai_code_reviewer.llm.google_helpers import (
+from ai_code_reviewer.llm.helpers import (
     GoogleErrorHandler,
-    GoogleRequestBuilder,
     GoogleResponseParser,
-    pydantic_to_google_schema,
 )
 from ai_code_reviewer.schemas.prompts import AssembledPrompt
 
@@ -37,62 +36,96 @@ logger = structlog.get_logger(__name__)
 T = TypeVar("T", bound=BaseModel)
 
 
-class BaseGoogleModelClient(ModelClient):
-    """Abstract base class for Google model clients.
+class GoogleGenAIClient(ModelClient):
+    """Unified Google GenAI client for Google AI Studio and Vertex AI.
 
-    Provides shared functionality for Gemini (Google AI Studio) and Vertex AI clients.
-    Subclasses must implement the model-specific initialization and API calls.
+    Uses the new google-genai SDK which provides a single interface for both
+    platforms. Platform selection is done at initialization time.
+
+    Example:
+        # For Google AI Studio (development)
+        client = GoogleGenAIClient(
+            model_name="gemini-2.5-flash",
+            api_key="your-api-key",
+        )
+
+        # For Vertex AI (production)
+        client = GoogleGenAIClient(
+            model_name="gemini-2.5-flash",
+            vertexai=True,
+            project="your-project",
+            location="us-central1",
+        )
     """
+
+    _TRUNCATION_FINISH_REASONS = frozenset({"MAX_TOKENS", "LENGTH", "max_tokens", "length"})
+    _COMPLETE_FINISH_REASONS = frozenset({"STOP", "stop", "end_turn"})
 
     def __init__(
         self,
         model_name: str,
+        *,
+        api_key: str | None = None,
+        vertexai: bool = False,
+        project: str | None = None,
+        location: str = "us-central1",
         default_config: GenerationConfig | None = None,
     ) -> None:
-        """Initialize base Google model client.
-
-        Args:
-            model_name: Name of the model to use
-            default_config: Default generation configuration
-        """
         self._model_name = model_name
         self._default_config = default_config or GenerationConfig()
-        self._logger = logger.bind(model=model_name)
-        self._request_builder = GoogleRequestBuilder()
+        self._vertexai = vertexai
+
+        if vertexai:
+            if not project:
+                raise ValueError("project is required for Vertex AI")
+            self._client = genai.Client(vertexai=True, project=project, location=location)
+            self._logger = logger.bind(
+                model=model_name,
+                provider="vertex_ai",
+                project=project,
+                location=location,
+            )
+        else:
+            if not api_key:
+                raise ValueError("api_key is required for Google AI Studio")
+            self._client = genai.Client(api_key=api_key)
+            self._logger = logger.bind(model=model_name, provider="google_ai_studio")
+
         self._response_parser = GoogleResponseParser()
         self._error_handler = GoogleErrorHandler(model_name)
 
     @property
     def model_name(self) -> str:
-        """Get the model name."""
         return self._model_name
 
-    @abstractmethod
-    def _get_model(self) -> Any:
-        """Get the underlying model instance."""
+    def _build_contents(self, prompt: AssembledPrompt) -> str:
+        """Build content string from prompt."""
+        return f"{prompt.system_prompt}\n\n{prompt.user_prompt}"
 
-    @abstractmethod
-    def _create_generation_config(
+    def _build_generation_config(
         self,
         config: GenerationConfig,
+        *,
         response_mime_type: str | None = None,
-        response_schema: dict[str, Any] | None = None,
-    ) -> Any:
-        """Create provider-specific generation config."""
+        response_schema: type[BaseModel] | None = None,
+    ) -> types.GenerateContentConfig:
+        """Build generation config for the API."""
+        kwargs: dict[str, Any] = {
+            "temperature": config.temperature,
+            "max_output_tokens": config.max_output_tokens,
+            "top_p": config.top_p,
+        }
 
-    def _build_base_generation_kwargs(
-        self,
-        config: GenerationConfig,
-        response_mime_type: str | None = None,
-    ) -> dict[str, Any]:
-        """Build common generation config kwargs."""
-        return self._request_builder.build_base_generation_kwargs(
-            temperature=config.temperature,
-            max_output_tokens=config.max_output_tokens,
-            top_p=config.top_p,
-            top_k=config.top_k,
-            response_mime_type=response_mime_type,
-        )
+        if config.top_k is not None:
+            kwargs["top_k"] = config.top_k
+
+        if response_mime_type:
+            kwargs["response_mime_type"] = response_mime_type
+
+        if response_schema:
+            kwargs["response_schema"] = response_schema
+
+        return types.GenerateContentConfig(**kwargs)
 
     async def generate(
         self,
@@ -100,12 +133,11 @@ class BaseGoogleModelClient(ModelClient):
         output_schema: type[T],
         config: GenerationConfig | None = None,
     ) -> GenerationResult[T]:
-        """Generate structured output from prompt."""
         effective_config = config or GenerationConfig.from_prompt_params(prompt.parameters)
-        gen_config = self._create_generation_config(
+        gen_config = self._build_generation_config(
             effective_config,
             response_mime_type="application/json",
-            response_schema=pydantic_to_google_schema(output_schema),
+            response_schema=output_schema,
         )
 
         try:
@@ -125,10 +157,10 @@ class BaseGoogleModelClient(ModelClient):
     async def _call_model(
         self,
         prompt: AssembledPrompt,
-        gen_config: Any,
+        gen_config: types.GenerateContentConfig,
     ) -> tuple[Any, int]:
         """Call the model and return response with latency."""
-        contents = self._request_builder.build_contents(prompt)
+        contents = self._build_contents(prompt)
         start_time = time.monotonic()
 
         self._logger.debug(
@@ -137,8 +169,11 @@ class BaseGoogleModelClient(ModelClient):
             user_prompt_length=len(prompt.user_prompt),
         )
 
-        model = self._get_model()
-        response = await model.generate_content_async(contents, generation_config=gen_config)
+        response = await self._client.aio.models.generate_content(
+            model=self._model_name,
+            contents=contents,
+            config=gen_config,
+        )
         latency_ms = int((time.monotonic() - start_time) * 1000)
 
         return response, latency_ms
@@ -177,9 +212,6 @@ class BaseGoogleModelClient(ModelClient):
             timestamp=datetime.now(UTC),
         )
 
-    _TRUNCATION_FINISH_REASONS = frozenset({"MAX_TOKENS", "LENGTH", "max_tokens", "length"})
-    _COMPLETE_FINISH_REASONS = frozenset({"STOP", "stop", "end_turn"})
-
     def _check_finish_reason(self, finish_reason: str, raw_text: str) -> None:
         """Check if generation completed successfully or was truncated."""
         if finish_reason in self._TRUNCATION_FINISH_REASONS:
@@ -206,9 +238,8 @@ class BaseGoogleModelClient(ModelClient):
         prompt: AssembledPrompt,
         config: GenerationConfig | None = None,
     ) -> TextGenerationResult:
-        """Generate plain text from prompt."""
         effective_config = config or GenerationConfig.from_prompt_params(prompt.parameters)
-        gen_config = self._create_generation_config(effective_config)
+        gen_config = self._build_generation_config(effective_config)
 
         try:
             response, latency_ms = await self._call_model(prompt, gen_config)
@@ -236,29 +267,29 @@ class BaseGoogleModelClient(ModelClient):
         prompt: AssembledPrompt,
         config: GenerationConfig | None = None,
     ) -> AsyncIterator[str]:
-        """Stream text generation."""
         effective_config = config or GenerationConfig.from_prompt_params(prompt.parameters)
-        gen_config = self._create_generation_config(effective_config)
-        contents = self._request_builder.build_contents(prompt)
+        gen_config = self._build_generation_config(effective_config)
+        contents = self._build_contents(prompt)
 
         try:
-            model = self._get_model()
-            response = await model.generate_content_async(
-                contents, generation_config=gen_config, stream=True
+            stream = await self._client.aio.models.generate_content_stream(
+                model=self._model_name,
+                contents=contents,
+                config=gen_config,
             )
-
-            async for chunk in response:
+            async for chunk in stream:
                 if chunk.text:
                     yield chunk.text
         except Exception as e:
             self._error_handler.handle_error(e)
 
     async def count_tokens(self, text: str) -> int:
-        """Count tokens in text."""
         try:
-            model = self._get_model()
-            result = await model.count_tokens_async(text)
-            return int(result.total_tokens)
+            result = await self._client.aio.models.count_tokens(
+                model=self._model_name,
+                contents=text,
+            )
+            return int(result.total_tokens or 0)
         except Exception as e:
             self._logger.warning("Token counting failed, using estimate", error=str(e))
             return len(text) // 4

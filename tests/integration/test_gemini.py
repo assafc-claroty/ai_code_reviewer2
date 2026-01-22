@@ -21,11 +21,11 @@ class TestGeminiClientIntegration:
     @pytest.fixture
     def gemini_client(self):
         """Create Gemini client for integration tests."""
-        from ai_code_reviewer.llm.gemini import GeminiClient
+        from ai_code_reviewer.llm.client import GoogleGenAIClient
 
-        return GeminiClient(
-            api_key=os.getenv("GEMINI_API_KEY", ""),
+        return GoogleGenAIClient(
             model_name="gemini-2.5-flash",
+            api_key=os.getenv("GEMINI_API_KEY", ""),
         )
 
     @pytest.mark.asyncio
