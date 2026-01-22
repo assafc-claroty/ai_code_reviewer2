@@ -1,15 +1,67 @@
 """FastAPI dependencies for dependency injection."""
 
+import asyncio
 from collections.abc import AsyncGenerator
 from functools import lru_cache
 from typing import Annotated
 
 from fastapi import Depends
+from redis.asyncio import Redis
 
 from ai_code_reviewer.config import Settings, get_settings
+from ai_code_reviewer.context.caching import CachingContextFetcher
 from ai_code_reviewer.llm.gemini import GeminiClient
+from ai_code_reviewer.platforms.base import ContextFetcher
 from ai_code_reviewer.platforms.gitlab.client import GitLabClient
 from ai_code_reviewer.prompts.store import PromptStore
+from ai_code_reviewer.storage.cache import (
+    FileCache,
+    NullFileCache,
+    RedisFileCache,
+)
+
+# Global Redis connection pool (lazy initialization with lock for thread safety)
+# pylint: disable=invalid-name,global-statement
+_redis_pool: Redis | None = None  # type: ignore[type-arg]
+_redis_lock = asyncio.Lock()
+# pylint: enable=invalid-name
+
+
+async def get_redis(config: Settings) -> Redis | None:  # type: ignore[type-arg]
+    """Get Redis connection pool (singleton with thread-safe initialization)."""
+    global _redis_pool
+    if not config.cache_enabled:
+        return None
+
+    if _redis_pool is not None:
+        return _redis_pool
+
+    async with _redis_lock:
+        # Double-check after acquiring lock
+        if _redis_pool is None:
+            _redis_pool = Redis.from_url(
+                config.redis_url,
+                decode_responses=False,
+            )
+    return _redis_pool
+
+
+async def close_redis_pool() -> None:
+    """Close Redis connection pool on shutdown."""
+    global _redis_pool
+    async with _redis_lock:
+        if _redis_pool is not None:
+            await _redis_pool.aclose()  # type: ignore[attr-defined]
+            _redis_pool = None
+
+
+def reset_redis_pool() -> None:
+    """Reset Redis pool state for testing. Not thread-safe - use only in tests."""
+    global _redis_pool
+    _redis_pool = None
+
+
+# pylint: enable=global-statement
 
 
 def get_config() -> Settings:
@@ -18,6 +70,30 @@ def get_config() -> Settings:
 
 
 ConfigDep = Annotated[Settings, Depends(get_config)]
+
+
+async def get_file_cache(
+    config: ConfigDep,
+) -> AsyncGenerator[FileCache]:
+    """Get file cache based on configuration."""
+    if not config.cache_enabled:
+        yield NullFileCache()
+        return
+
+    redis = await get_redis(config)
+    if redis is None:
+        yield NullFileCache()
+        return
+
+    cache = RedisFileCache(
+        redis=redis,
+        default_ttl_sha=config.cache_file_ttl_sha,
+        default_ttl_branch=config.cache_file_ttl_branch,
+    )
+    yield cache
+
+
+FileCacheDep = Annotated[FileCache, Depends(get_file_cache)]
 
 
 async def get_gitlab_client(
@@ -35,6 +111,22 @@ async def get_gitlab_client(
 
 
 GitLabClientDep = Annotated[GitLabClient, Depends(get_gitlab_client)]
+
+
+async def get_context_fetcher(
+    gitlab_client: GitLabClientDep,
+    file_cache: FileCacheDep,
+) -> ContextFetcher:
+    """Get context fetcher with caching wrapper."""
+    session_cache: dict[str, str] = {}
+    return CachingContextFetcher(
+        delegate=gitlab_client,
+        cache=file_cache,
+        session_cache=session_cache,
+    )
+
+
+ContextFetcherDep = Annotated[ContextFetcher, Depends(get_context_fetcher)]
 
 
 async def get_model_client(

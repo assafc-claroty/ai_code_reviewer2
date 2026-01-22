@@ -8,7 +8,7 @@ from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class Settings(BaseSettings):  # type: ignore[misc]  # pydantic-settings stub missing
+class Settings(BaseSettings):  # type: ignore[misc,unused-ignore]
     """Application settings loaded from environment variables."""
 
     model_config = SettingsConfigDict(
@@ -82,6 +82,15 @@ class Settings(BaseSettings):  # type: ignore[misc]  # pydantic-settings stub mi
     max_retries: int = Field(default=3, description="Maximum retries for API calls")
     rate_limit_requests_per_minute: int = Field(
         default=100, description="Rate limit for incoming requests"
+    )
+
+    # Cache settings
+    cache_enabled: bool = Field(default=True, description="Enable file content caching")
+    cache_file_ttl_sha: int = Field(
+        default=86400, description="TTL for SHA-based file cache in seconds (24 hours)"
+    )
+    cache_file_ttl_branch: int = Field(
+        default=3600, description="TTL for branch-based file cache in seconds (1 hour)"
     )
 
     # Observability

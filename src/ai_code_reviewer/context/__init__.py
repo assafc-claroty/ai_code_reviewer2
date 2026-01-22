@@ -13,6 +13,10 @@ from ai_code_reviewer.context.builder import (
     ContextBuilder,
     create_context_builder,
 )
+from ai_code_reviewer.context.caching import (
+    CachingContextFetcher,
+    create_caching_context_fetcher,
+)
 from ai_code_reviewer.context.filters import (
     AcceptAllFilter,
     CompositeFileFilter,
@@ -36,6 +40,7 @@ from ai_code_reviewer.context.updater import (
 __all__ = [
     "DEFAULT_REPO_FILES",
     "AcceptAllFilter",
+    "CachingContextFetcher",
     "CompositeFileFilter",
     "ContextBuilder",
     "ContextUpdater",
@@ -44,6 +49,7 @@ __all__ = [
     "FileFilter",
     "LanguageDetector",
     "UnknownLanguageFilter",
+    "create_caching_context_fetcher",
     "create_context_builder",
     "create_context_updater",
     "create_default_filter",

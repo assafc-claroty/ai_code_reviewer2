@@ -109,6 +109,19 @@ ACTIVE_REVIEWS = Gauge(
     "Number of currently active reviews",
 )
 
+# File cache metrics
+FILE_CACHE_HITS = Counter(
+    "ai_code_reviewer_file_cache_hits_total",
+    "Total file cache hits",
+    ["level"],  # "l1" (in-memory) or "l2" (redis)
+)
+
+FILE_CACHE_MISSES = Counter(
+    "ai_code_reviewer_file_cache_misses_total",
+    "Total file cache misses",
+    ["level"],  # "all" when both levels miss
+)
+
 
 def init_metrics(version: str) -> None:
     """Initialize metrics with application info.

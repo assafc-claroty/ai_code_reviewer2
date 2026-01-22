@@ -62,6 +62,12 @@ def create_app() -> FastAPI:
         """Clean up resources on shutdown."""
         logger.info("Shutting down AI Code Reviewer")
 
+        # Close Redis connection pool
+        from ai_code_reviewer.api.dependencies import close_redis_pool
+
+        await close_redis_pool()
+        logger.debug("Redis connection pool closed")
+
     @app.get("/")
     async def root() -> dict[str, str]:
         """Root endpoint."""
