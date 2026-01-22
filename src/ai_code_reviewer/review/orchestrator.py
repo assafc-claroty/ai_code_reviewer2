@@ -11,6 +11,8 @@ from typing import Any
 import structlog
 
 from ai_code_reviewer.context.builder import create_context_builder
+from ai_code_reviewer.context.summarizer import FileSummarizer
+from ai_code_reviewer.context.updater import ContextUpdater, create_context_updater
 from ai_code_reviewer.llm.base import ModelClient
 from ai_code_reviewer.platforms.base import CommentPublisher, ContextFetcher
 from ai_code_reviewer.prompts.assembler import PromptAssembler
@@ -50,8 +52,12 @@ class ReviewOrchestrator:
         model_client: ModelClient,
         comment_publisher: CommentPublisher,
         prompt_store: PromptStore,
+        file_reviewer: FileReviewer | None = None,
+        synthesizer: ReviewSynthesizer | None = None,
         formatter: ReviewFormatter | None = None,
         metrics_aggregator: MetricsAggregator | None = None,
+        file_summarizer: FileSummarizer | None = None,
+        context_updater: ContextUpdater | None = None,
     ) -> None:
         """Initialize orchestrator.
 
@@ -60,8 +66,12 @@ class ReviewOrchestrator:
             model_client: LLM model client (any implementation)
             comment_publisher: Publisher for review comments
             prompt_store: Prompt configuration store
+            file_reviewer: Per-file reviewer (creates default if None)
+            synthesizer: Cross-file synthesizer (creates default if None)
             formatter: Review output formatter (uses default if None)
             metrics_aggregator: Metrics collection (uses default if None)
+            file_summarizer: Optional file summarizer for large files (None disables)
+            context_updater: Context updater for mutations (uses default if None)
         """
         self._context_fetcher = context_fetcher
         self._model = model_client
@@ -72,6 +82,11 @@ class ReviewOrchestrator:
             model_name=model_client.model_name
         )
         self._result_builder = create_result_builder(self._formatter)
+        self._prompt_assembler = PromptAssembler(prompt_store)
+        self._file_reviewer = file_reviewer or FileReviewer(model_client, self._prompt_assembler)
+        self._synthesizer = synthesizer or ReviewSynthesizer(model_client, self._prompt_assembler)
+        self._file_summarizer = file_summarizer
+        self._context_updater = context_updater or create_context_updater()
         self._logger = logger.bind(component="ReviewOrchestrator")
 
     async def review(self, request: ReviewRequest) -> ReviewRun:
@@ -193,6 +208,10 @@ class ReviewOrchestrator:
     ) -> ReviewRun:
         """Execute the full review pipeline for an MR with changes."""
         context, context_ms = await self._build_context(mr, changes, run_id, log)
+
+        # Summarize large files before review
+        context = await self._summarize_large_files(context, log)
+
         file_results, synthesis, llm_ms = await self._run_reviews(context, log)
         review_result = self._result_builder.build(run_id, mr, file_results, synthesis)
 
@@ -223,25 +242,46 @@ class ReviewOrchestrator:
         context = await context_builder.build(mr, changes, run_id)
         return context, elapsed_ms(context_start)
 
+    async def _summarize_large_files(
+        self,
+        context: ContextArtifact,
+        log: structlog.stdlib.BoundLogger,
+    ) -> ContextArtifact:
+        """Summarize large files in the context using injected summarizer.
+
+        Files exceeding the token threshold are summarized to reduce
+        context size while preserving essential review information.
+
+        OCP: Summarization strategy is injected, not created here.
+        Pass None for file_summarizer to disable summarization entirely.
+        """
+        if self._file_summarizer is None:
+            log.debug("File summarization disabled (no summarizer injected)")
+            return context
+
+        summarized_files, count = await self._file_summarizer.summarize_files(
+            context.diff_context.changed_files
+        )
+
+        if count > 0:
+            log.info("Summarized large files", count=count)
+            return self._context_updater.with_summarized_files(context, summarized_files)
+
+        return context
+
     async def _run_reviews(
         self,
         context: ContextArtifact,
         log: structlog.stdlib.BoundLogger,
     ) -> tuple[list[FileReviewResult], SynthesisResult, int]:
         """Run file reviews and synthesis, return results with elapsed time."""
-        prompt_assembler = PromptAssembler(self._prompt_store)
-        file_reviewer = FileReviewer(self._model, prompt_assembler)
-        synthesizer = ReviewSynthesizer(self._model, prompt_assembler)
-
         log.debug("Reviewing files", count=len(context.diff_context.changed_files))
         llm_start = datetime.now(UTC)
 
-        file_results, file_findings_for_synthesis = await self._review_all_files(
-            context, file_reviewer, log
-        )
+        file_results, file_findings_for_synthesis = await self._review_all_files(context, log)
 
         log.debug("Synthesizing results")
-        synthesis = await synthesizer.synthesize(
+        synthesis = await self._synthesizer.synthesize(
             context_artifact=context,
             file_findings=file_findings_for_synthesis,
         )
@@ -250,7 +290,6 @@ class ReviewOrchestrator:
     async def _review_all_files(
         self,
         context: ContextArtifact,
-        file_reviewer: FileReviewer,
         log: structlog.stdlib.BoundLogger,
     ) -> tuple[list[FileReviewResult], list[dict[str, Any]]]:
         """Review all changed files and collect results."""
@@ -259,7 +298,7 @@ class ReviewOrchestrator:
 
         for file_context in context.diff_context.changed_files:
             log.debug("Reviewing file", file=file_context.path)
-            result = await file_reviewer.review_file(
+            result = await self._file_reviewer.review_file(
                 file_context=file_context, context_artifact=context
             )
             file_results.append(result)
@@ -355,8 +394,12 @@ def create_orchestrator(
     model_client: ModelClient,
     comment_publisher: CommentPublisher,
     prompt_store: PromptStore,
+    file_reviewer: FileReviewer | None = None,
+    synthesizer: ReviewSynthesizer | None = None,
     formatter: ReviewFormatter | None = None,
     metrics_aggregator: MetricsAggregator | None = None,
+    file_summarizer: FileSummarizer | None = None,
+    context_updater: ContextUpdater | None = None,
 ) -> ReviewOrchestrator:
     """Create a review orchestrator with all dependencies.
 
@@ -367,8 +410,12 @@ def create_orchestrator(
         model_client: LLM client for reviews
         comment_publisher: Publisher for comments
         prompt_store: Prompt configuration store
+        file_reviewer: Optional per-file reviewer
+        synthesizer: Optional cross-file synthesizer
         formatter: Optional review formatter
         metrics_aggregator: Optional metrics aggregator
+        file_summarizer: Optional file summarizer (None disables summarization)
+        context_updater: Optional context updater
 
     Returns:
         Configured orchestrator
@@ -378,6 +425,10 @@ def create_orchestrator(
         model_client=model_client,
         comment_publisher=comment_publisher,
         prompt_store=prompt_store,
+        file_reviewer=file_reviewer,
+        synthesizer=synthesizer,
         formatter=formatter,
         metrics_aggregator=metrics_aggregator,
+        file_summarizer=file_summarizer,
+        context_updater=context_updater,
     )

@@ -166,8 +166,8 @@ def detect_language(file_path: str) -> str:
     return _default_language_detector.detect(file_path)
 
 
-def get_language_detector() -> ExtensionBasedLanguageDetector:
-    """Get the default language detector for customization.
+def get_language_detector() -> LanguageDetector:
+    """Get the default language detector.
 
     Returns:
         The default language detector instance

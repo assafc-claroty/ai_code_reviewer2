@@ -16,7 +16,7 @@ from ai_code_reviewer.llm.base import (
 )
 from ai_code_reviewer.prompts.assembler import PromptAssembler
 from ai_code_reviewer.review.validators import salvage_findings_from_raw_output
-from ai_code_reviewer.schemas.context import ContextArtifact, FileContext
+from ai_code_reviewer.schemas.context import ContextArtifact, ContextConfig, FileContext
 from ai_code_reviewer.schemas.review import FileFinding, FileReviewOutput
 
 logger = structlog.get_logger(__name__)
@@ -42,15 +42,18 @@ class FileReviewer:
         self,
         model_client: ModelClient,
         prompt_assembler: PromptAssembler,
+        config: ContextConfig | None = None,
     ) -> None:
         """Initialize file reviewer.
 
         Args:
             model_client: LLM model client (any implementation of ModelClient)
             prompt_assembler: Prompt assembly helper
+            config: Context configuration (provides max_file_tokens)
         """
         self._model = model_client
         self._assembler = prompt_assembler
+        self._config = config or ContextConfig()
         self._logger = logger.bind(component="FileReviewer")
 
     async def review_file(
@@ -62,6 +65,16 @@ class FileReviewer:
         """Review a single file."""
         log = self._logger.bind(file=file_context.path, language=file_context.language)
         log.debug("Reviewing file")
+
+        # Pre-check token count to avoid wasting API calls on files too large
+        max_tokens = self._config.max_file_tokens
+        if file_context.token_count > max_tokens:
+            log.warning(
+                "File exceeds token limit, skipping review",
+                tokens=file_context.token_count,
+                limit=max_tokens,
+            )
+            return FileReviewResult(findings=[], input_tokens=0, output_tokens=0)
 
         prompt = self._assembler.assemble_file_review_prompt(
             file_context=file_context, context_artifact=context_artifact, project_id=project_id
@@ -115,6 +128,17 @@ class FileReviewer:
         file_path: str,
     ) -> FileReviewResult:
         """Handle errors that should skip the file without failing."""
+        raw_output = self._log_error_and_get_salvageable_output(error, log)
+        if raw_output:
+            return self._salvage_findings(raw_output, file_path, log)
+        return FileReviewResult(findings=[], input_tokens=0, output_tokens=0)
+
+    def _log_error_and_get_salvageable_output(
+        self,
+        error: SchemaValidationError | ContextLengthError | OutputTruncatedError,
+        log: "structlog.stdlib.BoundLogger",
+    ) -> str | None:
+        """Log the error and extract salvageable output if available."""
         if isinstance(error, OutputTruncatedError):
             log.warning(
                 "LLM output truncated",
@@ -122,21 +146,17 @@ class FileReviewer:
                 finish_reason=error.finish_reason,
                 raw_output=error.raw_output[:500] if error.raw_output else None,
             )
-            # Try to salvage findings from truncated output
-            if error.raw_output:
-                return self._salvage_findings(error.raw_output, file_path, log)
-        elif isinstance(error, SchemaValidationError):
+            return error.raw_output
+        if isinstance(error, SchemaValidationError):
             log.warning(
                 "LLM output validation failed",
                 error=str(error),
                 raw_output=error.raw_output[:500] if error.raw_output else None,
             )
-            # Try to salvage valid findings from raw output
-            if error.raw_output:
-                return self._salvage_findings(error.raw_output, file_path, log)
-        else:
-            log.warning("File too large for context", error=str(error))
-        return FileReviewResult(findings=[], input_tokens=0, output_tokens=0)
+            return error.raw_output
+        # ContextLengthError - no salvageable output
+        log.warning("File too large for context", error=str(error))
+        return None
 
     def _salvage_findings(
         self,

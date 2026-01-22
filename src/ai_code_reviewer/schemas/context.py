@@ -10,7 +10,7 @@ class ContextConfig(BaseModel):
 
     model_config = ConfigDict(strict=True)
 
-    max_tokens: int = Field(default=100000, ge=1000, description="Maximum tokens for context")
+    max_tokens: int = Field(default=150000, ge=1000, description="Maximum tokens for context")
     max_related_files: int = Field(default=20, ge=0, description="Maximum related files to include")
     include_readme: bool = Field(default=True, description="Include README in context")
     include_contributing: bool = Field(default=True, description="Include CONTRIBUTING guide")
@@ -19,9 +19,20 @@ class ContextConfig(BaseModel):
     large_file_threshold_lines: int = Field(
         default=500, ge=100, description="Lines threshold for summarization"
     )
+    summarize_threshold_tokens: int = Field(
+        default=50000, ge=1000, description="Token threshold for LLM-based summarization"
+    )
     include_tests: bool = Field(default=True, description="Include test files for changed code")
     include_imports: bool = Field(
         default=True, description="Include direct imports of changed files"
+    )
+    skip_unknown_language: bool = Field(
+        default=True, description="Skip files with unknown/unrecognized language"
+    )
+    max_file_tokens: int = Field(
+        default=500_000,
+        ge=1000,
+        description="Max tokens per file for review (safety threshold below model context limit)",
     )
 
 

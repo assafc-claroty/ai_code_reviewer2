@@ -23,7 +23,7 @@ class TestGenerationConfig:
         config = GenerationConfig()
 
         assert config.temperature == 0.1
-        assert config.max_output_tokens == 8192
+        assert config.max_output_tokens == 24000
         assert config.top_p == 0.95
         assert config.top_k is None
 

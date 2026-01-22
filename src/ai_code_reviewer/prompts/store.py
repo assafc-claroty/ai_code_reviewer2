@@ -243,13 +243,22 @@ class PromptStore:
 
         Returns:
             The synthesis prompt configuration
+
+        Raises:
+            PromptNotFoundError: If synthesis prompt not configured
         """
-        try:
-            return self.get_prompt("global_synthesis")
-        except PromptNotFoundError:
-            # Return a default synthesis prompt if not configured
-            self._logger.warning("No synthesis prompt configured, using default")
-            return self.get_base_prompt()
+        return self.get_prompt("global_synthesis")
+
+    def get_summarize_prompt(self) -> PromptConfig:
+        """Get the summarize prompt for large file summarization.
+
+        Returns:
+            The summarize prompt configuration
+
+        Raises:
+            PromptNotFoundError: If summarize prompt not configured
+        """
+        return self.get_prompt("global_summarize")
 
     def reload(self) -> None:
         """Reload all prompts from disk."""

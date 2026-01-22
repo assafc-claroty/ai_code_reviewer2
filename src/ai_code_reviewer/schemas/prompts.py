@@ -72,7 +72,7 @@ class PromptConfig(BaseModel):
     version: str = Field(pattern=r"^\d+\.\d+$", description="Prompt version (semver major.minor)")
     id: str = Field(min_length=1, description="Unique prompt identifier")
     type: str = Field(
-        pattern=r"^(base|project|language|synthesis|path_override)$",
+        pattern=r"^(base|project|language|synthesis|path_override|summarize)$",
         description="Prompt type",
     )
     extends: str | None = Field(default=None, description="Parent prompt ID to extend")
@@ -94,6 +94,9 @@ class PromptConfig(BaseModel):
     )
     output_schema: dict[str, Any] | None = Field(
         default=None, description="JSON schema for structured output"
+    )
+    user_prompt_template: str | None = Field(
+        default=None, description="Jinja2 template for user prompt (overrides default)"
     )
 
 

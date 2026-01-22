@@ -27,23 +27,22 @@ class PlatformClient(Protocol):
     without being coupled to specific implementations.
     """
 
-    @abstractmethod
     async def get_merge_request(
         self,
         project_id: int,
         mr_iid: int,
     ) -> MergeRequest:
         """Get merge request details."""
+        ...
 
-    @abstractmethod
     async def get_merge_request_changes(
         self,
         project_id: int,
         mr_iid: int,
     ) -> MRChanges:
         """Get merge request changes (diff)."""
+        ...
 
-    @abstractmethod
     async def get_file_content(
         self,
         project_id: int,
@@ -51,8 +50,8 @@ class PlatformClient(Protocol):
         ref: str,
     ) -> str:
         """Get file content at specific ref."""
+        ...
 
-    @abstractmethod
     async def create_note(
         self,
         project_id: int,
@@ -60,8 +59,8 @@ class PlatformClient(Protocol):
         body: str,
     ) -> Note:
         """Create a note/comment on the MR."""
+        ...
 
-    @abstractmethod
     async def create_inline_comment(
         self,
         project_id: int,
@@ -70,18 +69,19 @@ class PlatformClient(Protocol):
         position: DiffPosition,
     ) -> Discussion:
         """Create an inline comment on a specific line."""
+        ...
 
-    @abstractmethod
     async def list_discussions(
         self,
         project_id: int,
         mr_iid: int,
     ) -> list[Discussion]:
         """List all discussions on the MR."""
+        ...
 
-    @abstractmethod
     async def close(self) -> None:
         """Clean up resources."""
+        ...
 
 
 class WebhookParser(ABC):

@@ -16,6 +16,106 @@ from ai_code_reviewer.schemas.prompts import (
 
 logger = structlog.get_logger(__name__)
 
+# Default user prompt templates (used when not overridden in YAML config)
+DEFAULT_FILE_REVIEW_TEMPLATE = """## Merge Request Context
+- Title: {{ mr.title }}
+- Author: @{{ mr.author }}
+- Source Branch: {{ mr.source_branch }} → {{ mr.target_branch }}
+{% if mr.description %}
+- Description: {{ mr.description }}
+{% endif %}
+{% if mr.labels %}
+- Labels: {{ mr.labels | join(', ') }}
+{% endif %}
+
+## Repository Context
+{% if repo.readme %}
+### README Summary
+{{ repo.readme[:1000] }}{% if repo.readme|length > 1000 %}...{% endif %}
+{% endif %}
+
+## File Under Review
+- Path: {{ file.path }}
+- Language: {{ file.language }}
+
+### File Content
+```{{ file.language }}
+{{ file.content }}
+```
+
+{% if related_imports %}
+## Related Imports
+{% for imp in related_imports %}
+### {{ imp.path }}
+```{{ imp.language }}
+{{ imp.content[:500] }}{% if imp.content|length > 500 %}...{% endif %}
+```
+{% endfor %}
+{% endif %}
+
+## Instructions
+Review the file above and identify:
+1. Correctness issues, bugs, or logic errors
+2. Security vulnerabilities or unsafe patterns
+3. Performance concerns
+4. Maintainability and code style issues
+5. Missing error handling or edge cases
+
+Return findings as JSON matching the output schema.
+"""
+
+DEFAULT_SYNTHESIS_TEMPLATE = """## Merge Request
+- Title: {{ mr.title }}
+- Author: @{{ mr.author }}
+- Changed Files: {{ diff.total_files }}
+- Lines: +{{ diff.total_additions }} / -{{ diff.total_deletions }}
+
+## Files Changed
+{% for file in diff.changed_files %}
+- {{ file.path }} ({{ file.language }})
+{% endfor %}
+
+## Individual File Findings
+{% for finding_set in findings %}
+### {{ finding_set.file_path }}
+{% for finding in finding_set.findings %}
+- [{{ finding.severity }}] {{ finding.category }}: {{ finding.message }}
+  Line {{ finding.line_start }}-{{ finding.line_end }}
+{% endfor %}
+{% endfor %}
+
+## Instructions
+Based on the individual file reviews above:
+1. Identify cross-file issues (API mismatches, inconsistencies, architectural problems)
+2. Assess overall risk level
+3. Provide merge recommendation
+4. List key recommendations
+
+Return analysis as JSON matching the output schema.
+"""
+
+DEFAULT_SUMMARIZE_TEMPLATE = """## File to Summarize
+- Path: {{ file.path }}
+- Language: {{ file.language }}
+- Token Count: {{ file.token_count }}
+
+### File Content
+```{{ file.language }}
+{{ file.content }}
+```
+
+## Instructions
+Create a concise summary of this file that preserves the essential information
+needed for code review. Focus on:
+1. The file's main purpose and responsibility
+2. Key classes, functions, and their signatures
+3. Important dependencies and integrations
+4. Critical logic flows or algorithms
+5. Potential areas of concern for reviewers
+
+Output the summary in markdown format.
+"""
+
 
 class PromptAssembler:
     """Assembles prompts from hierarchy: global -> project -> language -> path."""
@@ -85,10 +185,16 @@ class PromptAssembler:
         # Build system prompt from hierarchy
         system_prompt = self._build_system_prompt(prompts, path_prefix)
 
-        # Build user prompt with context
-        user_prompt = self._build_file_review_user_prompt(
-            file_context=file_context,
-            context_artifact=context_artifact,
+        # Build user prompt with context (supports override from config)
+        user_prompt = self._build_user_prompt(
+            prompts=prompts,
+            default_template=DEFAULT_FILE_REVIEW_TEMPLATE,
+            context={
+                "mr": context_artifact.mr_metadata,
+                "repo": context_artifact.repo_context,
+                "file": file_context,
+                "related_imports": context_artifact.related_context.imports[:3],
+            },
         )
 
         # Merge parameters (later prompts override earlier)
@@ -142,9 +248,14 @@ class PromptAssembler:
                 versions[project_prompt.id] = project_prompt.version
 
         system_prompt = self._build_system_prompt(prompts)
-        user_prompt = self._build_synthesis_user_prompt(
-            context_artifact=context_artifact,
-            file_findings=file_findings,
+        user_prompt = self._build_user_prompt(
+            prompts=prompts,
+            default_template=DEFAULT_SYNTHESIS_TEMPLATE,
+            context={
+                "mr": context_artifact.mr_metadata,
+                "diff": context_artifact.diff_context,
+                "findings": file_findings,
+            },
         )
 
         parameters = self._merge_parameters(prompts)
@@ -156,6 +267,49 @@ class PromptAssembler:
             parameters=parameters,
             prompt_versions=versions,
             output_schema=output_schema,
+        )
+
+    def assemble_summarize_prompt(
+        self,
+        file_context: FileContext,
+    ) -> AssembledPrompt:
+        """Assemble prompt for summarizing a large file.
+
+        Args:
+            file_context: The file to summarize
+
+        Returns:
+            Assembled prompt for summarization
+        """
+        self._logger.debug(
+            "Assembling summarize prompt",
+            file=file_context.path,
+            language=file_context.language,
+            tokens=file_context.token_count,
+        )
+
+        prompts: list[PromptConfig] = []
+        versions: dict[str, str] = {}
+
+        summarize_prompt = self._store.get_summarize_prompt()
+        prompts.append(summarize_prompt)
+        versions[summarize_prompt.id] = summarize_prompt.version
+
+        system_prompt = self._build_system_prompt(prompts)
+        user_prompt = self._build_user_prompt(
+            prompts=prompts,
+            default_template=DEFAULT_SUMMARIZE_TEMPLATE,
+            context={"file": file_context},
+        )
+
+        parameters = self._merge_parameters(prompts)
+
+        return AssembledPrompt(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            parameters=parameters,
+            prompt_versions=versions,
+            output_schema=None,
         )
 
     def _build_system_prompt(
@@ -185,111 +339,39 @@ class PromptAssembler:
 
         return "\n\n".join(sections)
 
-    def _build_file_review_user_prompt(
+    def _build_user_prompt(
         self,
-        file_context: FileContext,
-        context_artifact: ContextArtifact,
+        prompts: list[PromptConfig],
+        default_template: str,
+        context: dict[str, Any],
     ) -> str:
-        """Build user prompt for file review."""
-        template = """## Merge Request Context
-- Title: {{ mr.title }}
-- Author: @{{ mr.author }}
-- Source Branch: {{ mr.source_branch }} → {{ mr.target_branch }}
-{% if mr.description %}
-- Description: {{ mr.description }}
-{% endif %}
-{% if mr.labels %}
-- Labels: {{ mr.labels | join(', ') }}
-{% endif %}
+        """Build user prompt using config template or default.
 
-## Repository Context
-{% if repo.readme %}
-### README Summary
-{{ repo.readme[:1000] }}{% if repo.readme|length > 1000 %}...{% endif %}
-{% endif %}
+        Follows OCP: templates can be customized via YAML config without
+        modifying this code. Falls back to default templates when not
+        specified in config.
 
-## File Under Review
-- Path: {{ file.path }}
-- Language: {{ file.language }}
+        Args:
+            prompts: List of prompt configs (last one with template wins)
+            default_template: Default Jinja2 template to use as fallback
+            context: Template context variables
 
-### File Content
-```{{ file.language }}
-{{ file.content }}
-```
+        Returns:
+            Rendered user prompt string
+        """
+        # Use custom template from config if provided (last one wins)
+        template_str = default_template
+        for prompt in reversed(prompts):
+            if prompt.user_prompt_template:
+                template_str = prompt.user_prompt_template
+                self._logger.debug(
+                    "Using custom user_prompt_template from config",
+                    prompt_id=prompt.id,
+                )
+                break
 
-{% if related_imports %}
-## Related Imports
-{% for imp in related_imports %}
-### {{ imp.path }}
-```{{ imp.language }}
-{{ imp.content[:500] }}{% if imp.content|length > 500 %}...{% endif %}
-```
-{% endfor %}
-{% endif %}
-
-## Instructions
-Review the file above and identify:
-1. Correctness issues, bugs, or logic errors
-2. Security vulnerabilities or unsafe patterns
-3. Performance concerns
-4. Maintainability and code style issues
-5. Missing error handling or edge cases
-
-Return findings as JSON matching the output schema.
-"""
-
-        jinja_template = self._jinja_env.from_string(template)
-
-        return jinja_template.render(
-            mr=context_artifact.mr_metadata,
-            repo=context_artifact.repo_context,
-            file=file_context,
-            related_imports=context_artifact.related_context.imports[:3],
-        )
-
-    def _build_synthesis_user_prompt(
-        self,
-        context_artifact: ContextArtifact,
-        file_findings: list[dict[str, Any]],
-    ) -> str:
-        """Build user prompt for synthesis."""
-        template = """## Merge Request
-- Title: {{ mr.title }}
-- Author: @{{ mr.author }}
-- Changed Files: {{ diff.total_files }}
-- Lines: +{{ diff.total_additions }} / -{{ diff.total_deletions }}
-
-## Files Changed
-{% for file in diff.changed_files %}
-- {{ file.path }} ({{ file.language }})
-{% endfor %}
-
-## Individual File Findings
-{% for finding_set in findings %}
-### {{ finding_set.file_path }}
-{% for finding in finding_set.findings %}
-- [{{ finding.severity }}] {{ finding.category }}: {{ finding.message }}
-  Line {{ finding.line_start }}-{{ finding.line_end }}
-{% endfor %}
-{% endfor %}
-
-## Instructions
-Based on the individual file reviews above:
-1. Identify cross-file issues (API mismatches, inconsistencies, architectural problems)
-2. Assess overall risk level
-3. Provide merge recommendation
-4. List key recommendations
-
-Return analysis as JSON matching the output schema.
-"""
-
-        jinja_template = self._jinja_env.from_string(template)
-
-        return jinja_template.render(
-            mr=context_artifact.mr_metadata,
-            diff=context_artifact.diff_context,
-            findings=file_findings,
-        )
+        jinja_template = self._jinja_env.from_string(template_str)
+        return jinja_template.render(**context)
 
     def _merge_parameters(self, prompts: list[PromptConfig]) -> PromptParameters:
         """Merge parameters from prompt hierarchy.
