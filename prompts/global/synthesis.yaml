@@ -1,5 +1,5 @@
 version: "1.0"
-id: synthesis_prompt
+id: global_synthesis
 type: synthesis
 
 system_prompt: |
