@@ -11,7 +11,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PDM_USE_VENV=in-project
 
 # Install system dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# Remove Yarn repo with expired GPG key (not needed for this Python project)
+RUN rm -f /etc/apt/sources.list.d/yarn.list \
+    && apt-get update && apt-get install -y --no-install-recommends \
     curl \
     git \
     postgresql-client \
