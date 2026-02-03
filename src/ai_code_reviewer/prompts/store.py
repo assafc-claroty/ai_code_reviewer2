@@ -1,7 +1,6 @@
 """Prompt configuration storage and loading."""
 
 import hashlib
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +8,8 @@ import structlog
 import yaml
 
 from ai_code_reviewer.schemas.prompts import PromptConfig, PromptVersion
+from ai_code_reviewer.utils.filesystem import FileReader, YamlFileReader
+from ai_code_reviewer.utils.time import SystemTimeProvider, TimeProvider
 
 logger = structlog.get_logger(__name__)
 
@@ -28,13 +29,22 @@ class PromptNotFoundError(Exception):
 class PromptStore:
     """Loads and manages prompt configurations from YAML files."""
 
-    def __init__(self, prompts_dir: Path) -> None:
+    def __init__(
+        self,
+        prompts_dir: Path,
+        file_reader: FileReader | None = None,
+        time_provider: TimeProvider | None = None,
+    ) -> None:
         """Initialize prompt store.
 
         Args:
             prompts_dir: Directory containing prompt YAML files
+            file_reader: File reader for loading YAML files (uses default if None)
+            time_provider: Time provider for timestamps (uses system time if None)
         """
         self._prompts_dir = prompts_dir
+        self._file_reader = file_reader or YamlFileReader()
+        self._time_provider = time_provider or SystemTimeProvider()
         self._prompts: dict[str, PromptConfig] = {}
         self._versions: dict[str, PromptVersion] = {}
         self._logger = logger.bind(prompts_dir=str(prompts_dir))
@@ -70,7 +80,7 @@ class PromptStore:
 
     def _load_directory(self, directory: Path) -> None:
         """Load all YAML files from a directory."""
-        for yaml_file in directory.glob("*.yaml"):
+        for yaml_file in self._file_reader.glob("*.yaml", directory):
             try:
                 self._load_file(yaml_file)
             except Exception as e:
@@ -84,8 +94,7 @@ class PromptStore:
         """Load a single prompt YAML file."""
         self._logger.debug("Loading prompt file", file=str(file_path))
 
-        with file_path.open("r", encoding="utf-8") as f:
-            data = yaml.safe_load(f)
+        data = self._file_reader.read_yaml(file_path)
 
         if not data:
             self._logger.warning("Empty prompt file", file=str(file_path))
@@ -107,7 +116,7 @@ class PromptStore:
             type=config.type,
             language=config.language,
             content_hash=content_hash,
-            created_at=datetime.now(UTC),
+            created_at=self._time_provider.now(),
             is_active=True,
         )
 

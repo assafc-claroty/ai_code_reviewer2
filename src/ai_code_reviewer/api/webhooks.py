@@ -6,7 +6,7 @@ from typing import Any
 import structlog
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Request
 
-from ai_code_reviewer.config import get_settings
+from ai_code_reviewer.api.dependencies import ConfigDep, ReviewSchedulerDep
 from ai_code_reviewer.platforms.gitlab.webhook import GitLabWebhookParser
 
 logger = structlog.get_logger(__name__)
@@ -18,18 +18,27 @@ router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 async def gitlab_webhook(
     request: Request,
     background_tasks: BackgroundTasks,
+    settings: ConfigDep,
+    scheduler: ReviewSchedulerDep,
     x_gitlab_token: str | None = Header(default=None),
     x_gitlab_event: str | None = Header(default=None),
 ) -> dict[str, Any]:
     """Receive GitLab webhook events.
 
     Handles merge request events and schedules reviews.
-    """
-    settings = get_settings()
-    log = logger.bind(event_type=x_gitlab_event)
 
-    # Get raw body for signature verification
-    await request.body()
+    Args:
+        request: FastAPI request object
+        background_tasks: FastAPI background tasks
+        settings: Application settings (injected)
+        scheduler: Review scheduler (injected)
+        x_gitlab_token: GitLab webhook token header
+        x_gitlab_event: GitLab event type header
+
+    Returns:
+        Response dictionary with status
+    """
+    log = logger.bind(event_type=x_gitlab_event)
 
     # Verify webhook secret if configured
     if settings.gitlab_webhook_secret:
@@ -66,11 +75,8 @@ async def gitlab_webhook(
 
     log.info("Scheduling review for MR")
 
-    # Schedule review in background
-    # In production, this would be pushed to a task queue
-    from ai_code_reviewer.review.factory import schedule_review
-
-    background_tasks.add_task(schedule_review, review_request)
+    # Schedule review in background using injected scheduler
+    background_tasks.add_task(scheduler.schedule, review_request)
 
     return {
         "status": "accepted",

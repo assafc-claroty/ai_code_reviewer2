@@ -108,9 +108,18 @@ class TestPromptAssembler:
     @pytest.fixture
     def assembler(self, temp_prompts_dir: Path) -> PromptAssembler:
         """Create assembler with test prompts."""
+        from ai_code_reviewer.prompts.hierarchy import PromptHierarchyResolver
+        from ai_code_reviewer.prompts.parameters import PromptParameterMerger
+        from ai_code_reviewer.prompts.renderer import PromptTemplateRenderer
+
         store = PromptStore(temp_prompts_dir)
         store.load_all()
-        return PromptAssembler(store)
+
+        resolver = PromptHierarchyResolver(store)
+        renderer = PromptTemplateRenderer()
+        merger = PromptParameterMerger()
+
+        return PromptAssembler(store, resolver, renderer, merger)
 
     @pytest.fixture
     def sample_context(self, sample_file_context: FileContext) -> ContextArtifact:

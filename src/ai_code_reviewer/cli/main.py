@@ -26,6 +26,12 @@ def cli(ctx: click.Context, config: Path | None, verbose: bool) -> None:
     ctx.obj["verbose"] = verbose
     ctx.obj["config"] = config
 
+    from ai_code_reviewer.config import get_settings
+    from ai_code_reviewer.review.factory import ReviewServiceFactory
+
+    ctx.obj["settings"] = get_settings()
+    ctx.obj["factory"] = ReviewServiceFactory
+
 
 @cli.command()
 def server() -> None:
@@ -94,11 +100,15 @@ def prompts_show(prompt_id: str, prompts_dir: Path) -> None:
     """Show details of a specific prompt."""
     from ai_code_reviewer.prompts.store import PromptNotFoundError, PromptStore
 
+    if not prompt_id or not prompt_id.strip():
+        console.print("[red]Error: prompt_id cannot be empty[/red]")
+        raise SystemExit(1)
+
     store = PromptStore(prompts_dir)
     store.load_all()
 
     try:
-        config = store.get_prompt(prompt_id)
+        config = store.get_prompt(prompt_id.strip())
     except PromptNotFoundError as e:
         console.print(f"[red]Prompt '{prompt_id}' not found[/red]")
         raise SystemExit(1) from e
@@ -129,7 +139,9 @@ def prompts_show(prompt_id: str, prompts_dir: Path) -> None:
     help="Prompts directory",
 )
 @click.option("--file", type=click.Path(exists=True, path_type=Path), help="File to test review")
-def prompts_test(prompt_id: str, prompts_dir: Path, file: Path | None) -> None:
+def prompts_test(  # pylint: disable=too-many-locals
+    prompt_id: str, prompts_dir: Path, file: Path | None
+) -> None:
     """Test a prompt with a sample file."""
     from ai_code_reviewer.cli.test_helpers import (
         create_file_context,
@@ -151,7 +163,15 @@ def prompts_test(prompt_id: str, prompts_dir: Path, file: Path | None) -> None:
     file_context = create_file_context(file)
     context_artifact = create_mock_context_artifact(file_context)
 
-    assembler = PromptAssembler(store)
+    from ai_code_reviewer.prompts.hierarchy import PromptHierarchyResolver
+    from ai_code_reviewer.prompts.parameters import PromptParameterMerger
+    from ai_code_reviewer.prompts.renderer import PromptTemplateRenderer
+
+    resolver = PromptHierarchyResolver(store)
+    renderer = PromptTemplateRenderer()
+    merger = PromptParameterMerger()
+
+    assembler = PromptAssembler(store, resolver, renderer, merger)
     prompt = assembler.assemble_file_review_prompt(
         file_context=file_context, context_artifact=context_artifact
     )
@@ -169,12 +189,21 @@ def review() -> None:
 @click.option("--project-id", required=True, type=int, help="Project ID")
 @click.option("--mr-iid", required=True, type=int, help="MR internal ID")
 @click.option("--force", is_flag=True, help="Force re-review")
-def review_trigger(platform: str, project_id: int, mr_iid: int, force: bool) -> None:
+@click.pass_context
+def review_trigger(
+    ctx: click.Context,
+    platform: str,
+    project_id: int,
+    mr_iid: int,
+    force: bool,
+) -> None:
     """Trigger a manual review."""
     import asyncio
 
-    from ai_code_reviewer.review.factory import schedule_review
     from ai_code_reviewer.schemas.mr import ReviewRequest
+
+    factory = ctx.obj["factory"]
+    settings = ctx.obj["settings"]
 
     console.print(f"[cyan]Triggering review for {platform} project {project_id} MR {mr_iid}[/cyan]")
 
@@ -192,8 +221,11 @@ def review_trigger(platform: str, project_id: int, mr_iid: int, force: bool) -> 
         force=force,
     )
 
+    async def run_review() -> None:
+        await factory.create_and_run_gitlab_review(request, settings)
+
     try:
-        asyncio.run(schedule_review(request))
+        asyncio.run(run_review())
         console.print("[green]Review completed![/green]")
     except Exception as e:
         console.print(f"[red]Review failed: {e}[/red]")
@@ -201,14 +233,13 @@ def review_trigger(platform: str, project_id: int, mr_iid: int, force: bool) -> 
 
 
 @cli.command()
-def health() -> None:
+@click.pass_context
+def health(ctx: click.Context) -> None:
     """Check application health."""
-    from ai_code_reviewer.config import get_settings
-
     console.print("[bold]Health Check[/bold]")
 
     try:
-        settings = get_settings()
+        settings = ctx.obj["settings"]
         console.print("[green]✓[/green] Configuration loaded")
 
         if settings.gitlab_token:

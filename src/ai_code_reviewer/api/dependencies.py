@@ -14,6 +14,7 @@ from ai_code_reviewer.llm.client import GoogleGenAIClient
 from ai_code_reviewer.platforms.base import ContextFetcher
 from ai_code_reviewer.platforms.gitlab.client import GitLabClient
 from ai_code_reviewer.prompts.store import PromptStore
+from ai_code_reviewer.review.scheduler import ReviewScheduler, create_scheduler
 from ai_code_reviewer.storage.cache import (
     FileCache,
     NullFileCache,
@@ -150,18 +151,30 @@ ModelClientDep = Annotated[GoogleGenAIClient, Depends(get_model_client)]
 
 
 @lru_cache
-def get_prompt_store(config: Settings | None = None) -> PromptStore:
-    """Get prompt store (cached)."""
-    if config is None:
-        config = get_settings()
-    store = PromptStore(config.prompts_dir)
+def get_prompt_store(prompts_dir: str) -> PromptStore:
+    """Get prompt store (cached by prompts_dir path)."""
+    from pathlib import Path
+
+    store = PromptStore(Path(prompts_dir))
     store.load_all()
     return store
 
 
 def get_prompt_store_dep(config: ConfigDep) -> PromptStore:
     """Dependency for prompt store."""
-    return get_prompt_store(config)
+    return get_prompt_store(str(config.prompts_dir))
 
 
 PromptStoreDep = Annotated[PromptStore, Depends(get_prompt_store_dep)]
+
+
+def get_review_scheduler() -> ReviewScheduler:
+    """Get review scheduler.
+
+    Returns:
+        Configured review scheduler
+    """
+    return create_scheduler()
+
+
+ReviewSchedulerDep = Annotated[ReviewScheduler, Depends(get_review_scheduler)]

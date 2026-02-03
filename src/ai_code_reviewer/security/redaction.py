@@ -47,7 +47,16 @@ class SecretRedactor:
 
         Returns:
             Text with secrets replaced by [REDACTED]
+
+        Raises:
+            TypeError: If text is None or not a string
         """
+        if text is None:
+            raise TypeError("Cannot redact None value")
+
+        if not isinstance(text, str):
+            raise TypeError(f"Expected str, got {type(text).__name__}")
+
         redacted = text
         redaction_count = 0
 
@@ -66,7 +75,7 @@ class SecretRedactor:
         """Generate replacement for matched secret."""
         groups = match.groups()
         if len(groups) >= 2:
-            # Pattern has label and value groups
+            # Preserve the label (e.g., "api_key") but redact the value
             return f"{groups[0]}=[REDACTED]"
         return "[REDACTED]"
 

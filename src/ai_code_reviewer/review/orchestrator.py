@@ -5,7 +5,7 @@ following the Open/Closed Principle for extensibility to new platforms and LLMs.
 """
 
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 import structlog
@@ -31,6 +31,7 @@ from ai_code_reviewer.schemas.review import (
     ReviewTrigger,
     RunMetrics,
 )
+from ai_code_reviewer.utils.time import SystemTimeProvider, TimeProvider
 from ai_code_reviewer.utils.timing import elapsed_ms
 
 logger = structlog.get_logger(__name__)
@@ -58,6 +59,7 @@ class ReviewOrchestrator:
         metrics_aggregator: MetricsAggregator | None = None,
         file_summarizer: FileSummarizer | None = None,
         context_updater: ContextUpdater | None = None,
+        time_provider: TimeProvider | None = None,
     ) -> None:
         """Initialize orchestrator.
 
@@ -72,17 +74,28 @@ class ReviewOrchestrator:
             metrics_aggregator: Metrics collection (uses default if None)
             file_summarizer: Optional file summarizer for large files (None disables)
             context_updater: Context updater for mutations (uses default if None)
+            time_provider: Time provider for timestamps (uses system time if None)
         """
         self._context_fetcher = context_fetcher
         self._model = model_client
         self._publisher = comment_publisher
         self._prompt_store = prompt_store
+        self._time_provider = time_provider or SystemTimeProvider()
         self._formatter = formatter or create_formatter()
         self._metrics = metrics_aggregator or create_metrics_aggregator(
             model_name=model_client.model_name
         )
         self._result_builder = create_result_builder(self._formatter)
-        self._prompt_assembler = PromptAssembler(prompt_store)
+
+        from ai_code_reviewer.prompts.hierarchy import PromptHierarchyResolver
+        from ai_code_reviewer.prompts.parameters import PromptParameterMerger
+        from ai_code_reviewer.prompts.renderer import PromptTemplateRenderer
+
+        resolver = PromptHierarchyResolver(prompt_store)
+        renderer = PromptTemplateRenderer()
+        merger = PromptParameterMerger()
+        self._prompt_assembler = PromptAssembler(prompt_store, resolver, renderer, merger)
+
         self._file_reviewer = file_reviewer or FileReviewer(model_client, self._prompt_assembler)
         self._synthesizer = synthesizer or ReviewSynthesizer(model_client, self._prompt_assembler)
         self._file_summarizer = file_summarizer
@@ -99,7 +112,7 @@ class ReviewOrchestrator:
             Completed review run with results
         """
         run_id = f"run_{uuid.uuid4().hex[:12]}"
-        start_time = datetime.now(UTC)
+        start_time = self._time_provider.now()
         log = self._logger.bind(run_id=run_id, project_id=request.project_id, mr_iid=request.mr_iid)
         log.info("Starting review")
 
@@ -169,7 +182,7 @@ class ReviewOrchestrator:
         log.info("Skipping review for non-open MR", state=mr.state)
         run.status = ReviewRunStatus.SKIPPED
         run.skip_reason = f"MR is {mr.state}"
-        run.completed_at = datetime.now(UTC)
+        run.completed_at = self._time_provider.now()
         return run
 
     def _handle_empty_changes(
@@ -237,7 +250,7 @@ class ReviewOrchestrator:
     ) -> tuple[ContextArtifact, int]:
         """Build review context and return with elapsed time."""
         log.debug("Building context")
-        context_start = datetime.now(UTC)
+        context_start = self._time_provider.now()
         context_builder = create_context_builder(self._context_fetcher)
         context = await context_builder.build(mr, changes, run_id)
         return context, elapsed_ms(context_start)
@@ -276,7 +289,7 @@ class ReviewOrchestrator:
     ) -> tuple[list[FileReviewResult], SynthesisResult, int]:
         """Run file reviews and synthesis, return results with elapsed time."""
         log.debug("Reviewing files", count=len(context.diff_context.changed_files))
-        llm_start = datetime.now(UTC)
+        llm_start = self._time_provider.now()
 
         file_results, file_findings_for_synthesis = await self._review_all_files(context, log)
 
@@ -319,7 +332,7 @@ class ReviewOrchestrator:
     ) -> int:
         """Publish review results and return elapsed time in ms."""
         log.debug("Publishing comments")
-        publish_start = datetime.now(UTC)
+        publish_start = self._time_provider.now()
         await self._publish_results(mr, changes, review_result)
         return elapsed_ms(publish_start)
 
@@ -354,7 +367,7 @@ class ReviewOrchestrator:
         log.error("Review failed", error=str(error))
         run.status = ReviewRunStatus.FAILED
         run.error = str(error)
-        run.completed_at = datetime.now(UTC)
+        run.completed_at = self._time_provider.now()
         return run
 
     async def _publish_results(
@@ -383,7 +396,7 @@ class ReviewOrchestrator:
     def _complete_run(self, run: ReviewRun, result: ReviewResult, metrics: RunMetrics) -> ReviewRun:
         """Mark run as completed."""
         run.status = ReviewRunStatus.COMPLETED
-        run.completed_at = datetime.now(UTC)
+        run.completed_at = self._time_provider.now()
         run.result = result
         run.metrics = metrics
         return run
@@ -400,6 +413,7 @@ def create_orchestrator(
     metrics_aggregator: MetricsAggregator | None = None,
     file_summarizer: FileSummarizer | None = None,
     context_updater: ContextUpdater | None = None,
+    time_provider: TimeProvider | None = None,
 ) -> ReviewOrchestrator:
     """Create a review orchestrator with all dependencies.
 
@@ -416,6 +430,7 @@ def create_orchestrator(
         metrics_aggregator: Optional metrics aggregator
         file_summarizer: Optional file summarizer (None disables summarization)
         context_updater: Optional context updater
+        time_provider: Optional time provider (uses system time if None)
 
     Returns:
         Configured orchestrator
@@ -431,4 +446,5 @@ def create_orchestrator(
         metrics_aggregator=metrics_aggregator,
         file_summarizer=file_summarizer,
         context_updater=context_updater,
+        time_provider=time_provider,
     )

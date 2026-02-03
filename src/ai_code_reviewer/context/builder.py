@@ -5,7 +5,6 @@ following the Open/Closed Principle for extensibility.
 """
 
 import uuid
-from datetime import UTC, datetime
 
 import structlog
 
@@ -27,6 +26,7 @@ from ai_code_reviewer.schemas.context import (
 )
 from ai_code_reviewer.schemas.mr import MergeRequest, MRChanges
 from ai_code_reviewer.utils.diff import count_diff_lines
+from ai_code_reviewer.utils.time import SystemTimeProvider, TimeProvider
 from ai_code_reviewer.utils.tokens import TokenEstimator, create_token_estimator
 
 logger = structlog.get_logger(__name__)
@@ -58,6 +58,7 @@ class ContextBuilder:
         language_detector: LanguageDetector | None = None,
         token_estimator: TokenEstimator | None = None,
         file_filter: FileFilter | None = None,
+        time_provider: TimeProvider | None = None,
     ) -> None:
         """Initialize context builder.
 
@@ -67,6 +68,7 @@ class ContextBuilder:
             language_detector: Custom language detector (uses default if None)
             token_estimator: Token estimation utility (uses default if None)
             file_filter: File filter for excluding files (uses default if None)
+            time_provider: Time provider for timestamps (uses system time if None)
         """
         self._fetcher = context_fetcher
         self._config = config or ContextConfig()
@@ -76,6 +78,7 @@ class ContextBuilder:
             skip_deleted=True,
             skip_unknown_language=self._config.skip_unknown_language,
         )
+        self._time_provider = time_provider or SystemTimeProvider()
         self._logger = logger.bind(component="ContextBuilder")
 
     async def build(
@@ -140,7 +143,7 @@ class ContextBuilder:
         return ContextArtifact(
             artifact_id=artifact_id,
             run_id=run_id,
-            created_at=datetime.now(UTC),
+            created_at=self._time_provider.now(),
             mr_metadata=mr_metadata,
             diff_context=diff_context,
             repo_context=repo_context,
@@ -277,6 +280,7 @@ def create_context_builder(
     language_detector: LanguageDetector | None = None,
     token_estimator: TokenEstimator | None = None,
     file_filter: FileFilter | None = None,
+    time_provider: TimeProvider | None = None,
 ) -> ContextBuilder:
     """Create a context builder.
 
@@ -288,6 +292,7 @@ def create_context_builder(
         language_detector: Optional custom language detector
         token_estimator: Optional token estimator
         file_filter: Optional file filter for excluding files
+        time_provider: Optional time provider (uses system time if None)
 
     Returns:
         Configured context builder
@@ -298,6 +303,7 @@ def create_context_builder(
         language_detector=language_detector,
         token_estimator=token_estimator,
         file_filter=file_filter,
+        time_provider=time_provider,
     )
 
 

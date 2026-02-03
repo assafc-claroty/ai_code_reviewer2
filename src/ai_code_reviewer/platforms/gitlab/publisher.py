@@ -6,14 +6,13 @@ import re
 import structlog
 
 from ai_code_reviewer.platforms.base import CommentPublisher
-from ai_code_reviewer.platforms.gitlab.client import GitLabClient
+from ai_code_reviewer.platforms.gitlab.comment_client import GitLabCommentClient
 from ai_code_reviewer.schemas.mr import DiffPosition, MRChanges
 from ai_code_reviewer.schemas.review import InlineComment
 from ai_code_reviewer.utils.diff import FileDiffMapping, LineType, parse_diff_mapping
 
 logger = structlog.get_logger(__name__)
 
-# Marker to identify bot comments
 BOT_MARKER = "<!-- ai-code-reviewer -->"
 
 
@@ -22,16 +21,10 @@ class GitLabPublisher(CommentPublisher):
 
     def __init__(
         self,
-        client: GitLabClient,
+        comment_client: GitLabCommentClient,
         bot_username: str = "ai-code-reviewer",
     ) -> None:
-        """Initialize publisher.
-
-        Args:
-            client: GitLab API client
-            bot_username: Username to identify bot comments
-        """
-        self._client = client
+        self._client = comment_client
         self._bot_username = bot_username
         self._logger = logger.bind(publisher="gitlab")
 
@@ -205,7 +198,7 @@ class GitLabPublisher(CommentPublisher):
 
 
 def create_publisher(
-    client: GitLabClient, bot_username: str = "ai-code-reviewer"
+    comment_client: GitLabCommentClient, bot_username: str = "ai-code-reviewer"
 ) -> GitLabPublisher:
     """Create a GitLab comment publisher."""
-    return GitLabPublisher(client=client, bot_username=bot_username)
+    return GitLabPublisher(comment_client=comment_client, bot_username=bot_username)

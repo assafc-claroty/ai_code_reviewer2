@@ -6,11 +6,8 @@ This module provides:
 - GitLabResponseParser for parsing API responses
 """
 
-from ai_code_reviewer.platforms.gitlab.client import (
-    GitLabAPIError,
-    GitLabClient,
-    GitLabRateLimitError,
-)
+from ai_code_reviewer.platforms.gitlab.client import GitLabClient
+from ai_code_reviewer.platforms.gitlab.exceptions import GitLabAPIError, GitLabRateLimitError
 from ai_code_reviewer.platforms.gitlab.parsers import (
     GitLabResponseParser,
     create_parser,

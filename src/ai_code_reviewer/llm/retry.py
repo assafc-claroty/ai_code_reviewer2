@@ -1,9 +1,9 @@
 """Retry logic and rate limiting for LLM clients."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from functools import wraps
-from typing import Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 import structlog
 from tenacity import (
@@ -13,11 +13,22 @@ from tenacity import (
     wait_exponential,
 )
 
-from ai_code_reviewer.llm.base import ModelError, RateLimitError
+from ai_code_reviewer.llm.base import (
+    GenerationConfig,
+    GenerationResult,
+    ModelClient,
+    ModelError,
+    RateLimitError,
+    TextGenerationResult,
+)
+from ai_code_reviewer.schemas.prompts import AssembledPrompt
+
+if TYPE_CHECKING:
+    from pydantic import BaseModel
 
 logger = structlog.get_logger(__name__)
 
-T = TypeVar("T")
+T = TypeVar("T", bound="BaseModel")
 
 
 def is_retryable_error(error: BaseException) -> bool:
@@ -108,7 +119,7 @@ class RateLimiter:
         self._tokens_per_minute = tokens_per_minute
         self._request_tokens = float(requests_per_minute)
         self._token_tokens = float(tokens_per_minute)
-        self._last_update = asyncio.get_event_loop().time()
+        self._last_update: float | None = None
         self._lock = asyncio.Lock()
 
     async def acquire(self, estimated_tokens: int = 1000) -> None:
@@ -118,6 +129,9 @@ class RateLimiter:
             estimated_tokens: Estimated tokens for the request
         """
         async with self._lock:
+            if self._last_update is None:
+                self._last_update = asyncio.get_event_loop().time()
+
             await self._refill()
 
             # Wait for request bucket
@@ -138,6 +152,10 @@ class RateLimiter:
 
     async def _refill(self) -> None:
         """Refill token buckets based on elapsed time."""
+        if self._last_update is None:
+            self._last_update = asyncio.get_event_loop().time()
+            return
+
         now = asyncio.get_event_loop().time()
         elapsed = now - self._last_update
         self._last_update = now
@@ -153,54 +171,122 @@ class RateLimiter:
         )
 
 
-class RetryableModelClient:
-    """Wrapper that adds retry logic to a ModelClient."""
+class RetryableModelClient(ModelClient):
+    """Wrapper that adds retry logic to a ModelClient.
+
+    Implements the Decorator pattern while maintaining LSP compliance
+    by inheriting from ModelClient.
+    """
 
     def __init__(
         self,
-        client: Any,  # ModelClient, but avoiding circular import
+        client: ModelClient,
+        rate_limiter: RateLimiter,
         max_retries: int = 3,
-        rate_limiter: RateLimiter | None = None,
     ) -> None:
         """Initialize retryable client wrapper.
 
         Args:
             client: The underlying model client
+            rate_limiter: Rate limiter for API calls
             max_retries: Maximum retry attempts
-            rate_limiter: Optional rate limiter
         """
         self._client = client
         self._max_retries = max_retries
-        self._rate_limiter = rate_limiter or RateLimiter()
+        self._rate_limiter = rate_limiter
 
     @property
     def model_name(self) -> str:
         """Get the model name."""
-        return str(self._client.model_name)
+        return self._client.model_name
 
-    async def generate(self, *args: Any, **kwargs: Any) -> Any:
+    async def generate(
+        self,
+        prompt: AssembledPrompt,
+        output_schema: type[T],
+        config: GenerationConfig | None = None,
+    ) -> GenerationResult[T]:
         """Generate with retry logic."""
         await self._rate_limiter.acquire()
+        return await self._generate_with_retry(prompt, output_schema, config)
 
-        @with_retry(max_attempts=self._max_retries)
-        async def _generate() -> Any:
-            return await self._client.generate(*args, **kwargs)
+    async def _generate_with_retry(
+        self,
+        prompt: AssembledPrompt,
+        output_schema: type[T],
+        config: GenerationConfig | None,
+    ) -> GenerationResult[T]:
+        """Internal generate with retry logic."""
+        log = logger.bind(function="generate")
+        async for attempt in AsyncRetrying(
+            retry=retry_if_exception(is_retryable_error),
+            stop=stop_after_attempt(self._max_retries),
+            wait=wait_exponential(multiplier=2.0, min=1.0, max=60.0),
+            reraise=True,
+        ):
+            with attempt:
+                try:
+                    return await self._client.generate(prompt, output_schema, config)
+                except Exception as e:
+                    attempt_num = attempt.retry_state.attempt_number
+                    if is_retryable_error(e) and attempt_num < self._max_retries:
+                        log.warning(
+                            "Retrying after error",
+                            attempt=attempt_num,
+                            max_attempts=self._max_retries,
+                            error=str(e),
+                        )
+                    raise
+        raise RuntimeError("Retry logic failed unexpectedly")
 
-        return await _generate()
-
-    async def generate_text(self, *args: Any, **kwargs: Any) -> Any:
+    async def generate_text(
+        self,
+        prompt: AssembledPrompt,
+        config: GenerationConfig | None = None,
+    ) -> TextGenerationResult:
         """Generate text with retry logic."""
         await self._rate_limiter.acquire()
+        return await self._generate_text_with_retry(prompt, config)
 
-        @with_retry(max_attempts=self._max_retries)
-        async def _generate() -> Any:
-            return await self._client.generate_text(*args, **kwargs)
+    async def _generate_text_with_retry(
+        self,
+        prompt: AssembledPrompt,
+        config: GenerationConfig | None,
+    ) -> TextGenerationResult:
+        """Internal generate_text with retry logic."""
+        log = logger.bind(function="generate_text")
+        async for attempt in AsyncRetrying(
+            retry=retry_if_exception(is_retryable_error),
+            stop=stop_after_attempt(self._max_retries),
+            wait=wait_exponential(multiplier=2.0, min=1.0, max=60.0),
+            reraise=True,
+        ):
+            with attempt:
+                try:
+                    return await self._client.generate_text(prompt, config)
+                except Exception as e:
+                    attempt_num = attempt.retry_state.attempt_number
+                    if is_retryable_error(e) and attempt_num < self._max_retries:
+                        log.warning(
+                            "Retrying after error",
+                            attempt=attempt_num,
+                            max_attempts=self._max_retries,
+                            error=str(e),
+                        )
+                    raise
+        raise RuntimeError("Retry logic failed unexpectedly")
 
-        return await _generate()
+    def generate_streaming(
+        self,
+        prompt: AssembledPrompt,
+        config: GenerationConfig | None = None,
+    ) -> AsyncIterator[str]:
+        """Stream text generation (delegates to underlying client)."""
+        return self._client.generate_streaming(prompt, config)
 
     async def count_tokens(self, text: str) -> int:
         """Count tokens (no rate limiting needed)."""
-        return int(await self._client.count_tokens(text))
+        return await self._client.count_tokens(text)
 
     async def close(self) -> None:
         """Close the underlying client."""

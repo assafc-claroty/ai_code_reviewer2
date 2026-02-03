@@ -17,7 +17,7 @@ class TestGitLabPublisherBuildPosition:
     def publisher(self) -> GitLabPublisher:
         """Create publisher with mock client."""
         mock_client = MagicMock()
-        return GitLabPublisher(client=mock_client)
+        return GitLabPublisher(comment_client=mock_client)
 
     @pytest.fixture
     def diff_refs(self) -> dict[str, str]:
@@ -123,7 +123,7 @@ class TestGitLabPublisherBuildDiffMappings:
     def publisher(self) -> GitLabPublisher:
         """Create publisher with mock client."""
         mock_client = MagicMock()
-        return GitLabPublisher(client=mock_client)
+        return GitLabPublisher(comment_client=mock_client)
 
     def test_build_mappings_single_file(self, publisher: GitLabPublisher) -> None:
         """Test building mappings for a single file."""
@@ -212,7 +212,7 @@ class TestGitLabPublisherTryPublishComment:
     @pytest.fixture
     def publisher(self, mock_client: AsyncMock) -> GitLabPublisher:
         """Create publisher with mock client."""
-        return GitLabPublisher(client=mock_client)
+        return GitLabPublisher(comment_client=mock_client)
 
     @pytest.fixture
     def diff_refs(self) -> dict[str, str]:

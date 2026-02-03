@@ -1,17 +1,20 @@
 """Prompt assembly and composition."""
 
+# pylint: disable=missing-function-docstring
+
 from pathlib import Path
 from typing import Any
 
-import jinja2
 import structlog
 
+from ai_code_reviewer.prompts.hierarchy import PromptHierarchyResolver
+from ai_code_reviewer.prompts.parameters import PromptParameterMerger
+from ai_code_reviewer.prompts.renderer import PromptTemplateRenderer
 from ai_code_reviewer.prompts.store import PromptStore
 from ai_code_reviewer.schemas.context import ContextArtifact, FileContext
 from ai_code_reviewer.schemas.prompts import (
     AssembledPrompt,
     PromptConfig,
-    PromptParameters,
 )
 
 logger = structlog.get_logger(__name__)
@@ -120,20 +123,17 @@ Output the summary in markdown format.
 class PromptAssembler:
     """Assembles prompts from hierarchy: global -> project -> language -> path."""
 
-    def __init__(self, store: PromptStore) -> None:
-        """Initialize prompt assembler.
-
-        Args:
-            store: The prompt store to use
-        """
+    def __init__(
+        self,
+        store: PromptStore,
+        resolver: PromptHierarchyResolver,
+        renderer: PromptTemplateRenderer,
+        merger: PromptParameterMerger,
+    ) -> None:
         self._store = store
-        # Autoescape disabled: templates generate LLM prompts (plain text), not HTML
-        self._jinja_env = jinja2.Environment(  # nosec B701
-            loader=jinja2.BaseLoader(),
-            autoescape=False,
-            trim_blocks=True,
-            lstrip_blocks=True,
-        )
+        self._resolver = resolver
+        self._renderer = renderer
+        self._merger = merger
         self._logger = logger.bind(component="PromptAssembler")
 
     def assemble_file_review_prompt(
@@ -143,49 +143,20 @@ class PromptAssembler:
         project_id: str | None = None,
         path_prefix: str | None = None,
     ) -> AssembledPrompt:
-        """Assemble prompt for reviewing a single file.
-
-        Args:
-            file_context: The file being reviewed
-            context_artifact: Full context artifact
-            project_id: Optional project identifier for project-specific rules
-            path_prefix: Optional path prefix for path-specific overrides
-
-        Returns:
-            Assembled prompt ready for LLM
-        """
         self._logger.debug(
             "Assembling file review prompt",
             file=file_context.path,
             language=file_context.language,
         )
 
-        # Collect prompts in hierarchy order
-        prompts: list[PromptConfig] = []
-        versions: dict[str, str] = {}
+        prompts = self._resolver.resolve_file_review_hierarchy(
+            language=file_context.language,
+            project_id=project_id,
+        )
+        versions = {p.id: p.version for p in prompts}
 
-        # 1. Global base prompt
-        base_prompt = self._store.get_base_prompt()
-        prompts.append(base_prompt)
-        versions[base_prompt.id] = base_prompt.version
-
-        # 2. Project-specific prompt (if available)
-        if project_id:
-            project_prompt = self._store.get_project_prompt(project_id)
-            if project_prompt:
-                prompts.append(project_prompt)
-                versions[project_prompt.id] = project_prompt.version
-
-        # 3. Language-specific prompt
-        lang_prompt = self._store.get_language_prompt(file_context.language)
-        if lang_prompt:
-            prompts.append(lang_prompt)
-            versions[lang_prompt.id] = lang_prompt.version
-
-        # Build system prompt from hierarchy
         system_prompt = self._build_system_prompt(prompts, path_prefix)
 
-        # Build user prompt with context (supports override from config)
         user_prompt = self._build_user_prompt(
             prompts=prompts,
             default_template=DEFAULT_FILE_REVIEW_TEMPLATE,
@@ -197,10 +168,7 @@ class PromptAssembler:
             },
         )
 
-        # Merge parameters (later prompts override earlier)
-        parameters = self._merge_parameters(prompts)
-
-        # Get output schema if defined
+        parameters = self._merger.merge(prompts)
         output_schema = self._get_output_schema(prompts)
 
         return AssembledPrompt(
@@ -217,35 +185,13 @@ class PromptAssembler:
         file_findings: list[dict[str, Any]],
         project_id: str | None = None,
     ) -> AssembledPrompt:
-        """Assemble prompt for cross-file synthesis.
-
-        Args:
-            context_artifact: Full context artifact
-            file_findings: Findings from individual file reviews
-            project_id: Optional project identifier
-
-        Returns:
-            Assembled prompt for synthesis
-        """
         self._logger.debug(
             "Assembling synthesis prompt",
             num_files=len(file_findings),
         )
 
-        prompts: list[PromptConfig] = []
-        versions: dict[str, str] = {}
-
-        # Get synthesis prompt
-        synthesis_prompt = self._store.get_synthesis_prompt()
-        prompts.append(synthesis_prompt)
-        versions[synthesis_prompt.id] = synthesis_prompt.version
-
-        # Project prompt if available
-        if project_id:
-            project_prompt = self._store.get_project_prompt(project_id)
-            if project_prompt:
-                prompts.append(project_prompt)
-                versions[project_prompt.id] = project_prompt.version
+        prompts = self._resolver.resolve_synthesis_hierarchy(project_id=project_id)
+        versions = {p.id: p.version for p in prompts}
 
         system_prompt = self._build_system_prompt(prompts)
         user_prompt = self._build_user_prompt(
@@ -258,7 +204,7 @@ class PromptAssembler:
             },
         )
 
-        parameters = self._merge_parameters(prompts)
+        parameters = self._merger.merge(prompts)
         output_schema = self._get_output_schema(prompts)
 
         return AssembledPrompt(
@@ -273,14 +219,6 @@ class PromptAssembler:
         self,
         file_context: FileContext,
     ) -> AssembledPrompt:
-        """Assemble prompt for summarizing a large file.
-
-        Args:
-            file_context: The file to summarize
-
-        Returns:
-            Assembled prompt for summarization
-        """
         self._logger.debug(
             "Assembling summarize prompt",
             file=file_context.path,
@@ -288,12 +226,8 @@ class PromptAssembler:
             tokens=file_context.token_count,
         )
 
-        prompts: list[PromptConfig] = []
-        versions: dict[str, str] = {}
-
-        summarize_prompt = self._store.get_summarize_prompt()
-        prompts.append(summarize_prompt)
-        versions[summarize_prompt.id] = summarize_prompt.version
+        prompts = self._resolver.resolve_summarize_hierarchy()
+        versions = {p.id: p.version for p in prompts}
 
         system_prompt = self._build_system_prompt(prompts)
         user_prompt = self._build_user_prompt(
@@ -302,7 +236,7 @@ class PromptAssembler:
             context={"file": file_context},
         )
 
-        parameters = self._merge_parameters(prompts)
+        parameters = self._merger.merge(prompts)
 
         return AssembledPrompt(
             system_prompt=system_prompt,
@@ -345,21 +279,6 @@ class PromptAssembler:
         default_template: str,
         context: dict[str, Any],
     ) -> str:
-        """Build user prompt using config template or default.
-
-        Follows OCP: templates can be customized via YAML config without
-        modifying this code. Falls back to default templates when not
-        specified in config.
-
-        Args:
-            prompts: List of prompt configs (last one with template wins)
-            default_template: Default Jinja2 template to use as fallback
-            context: Template context variables
-
-        Returns:
-            Rendered user prompt string
-        """
-        # Use custom template from config if provided (last one wins)
         template_str = default_template
         for prompt in reversed(prompts):
             if prompt.user_prompt_template:
@@ -370,32 +289,7 @@ class PromptAssembler:
                 )
                 break
 
-        jinja_template = self._jinja_env.from_string(template_str)
-        return jinja_template.render(**context)
-
-    def _merge_parameters(self, prompts: list[PromptConfig]) -> PromptParameters:
-        """Merge parameters from prompt hierarchy.
-
-        Later prompts in the list override earlier ones for non-default values.
-        Uses dict-based merging to avoid redundant object construction (DRY).
-        """
-        defaults = PromptParameters()
-        merged_overrides: dict[str, Any] = {}
-
-        # Collect all non-default parameter values from the hierarchy
-        for prompt in prompts:
-            params = prompt.parameters
-            if params.temperature != defaults.temperature:
-                merged_overrides["temperature"] = params.temperature
-            if params.max_output_tokens != defaults.max_output_tokens:
-                merged_overrides["max_output_tokens"] = params.max_output_tokens
-            if params.top_p != defaults.top_p:
-                merged_overrides["top_p"] = params.top_p
-            if params.top_k != defaults.top_k:
-                merged_overrides["top_k"] = params.top_k
-
-        # Return defaults if no overrides, otherwise create merged parameters
-        return PromptParameters(**merged_overrides) if merged_overrides else defaults
+        return self._renderer.render(template_str, context)
 
     def _get_output_schema(self, prompts: list[PromptConfig]) -> dict[str, Any] | None:
         """Get output schema from prompts (last one wins)."""
@@ -416,4 +310,9 @@ def create_assembler(prompts_dir: Path) -> PromptAssembler:
     """
     store = PromptStore(prompts_dir)
     store.load_all()
-    return PromptAssembler(store)
+
+    resolver = PromptHierarchyResolver(store)
+    renderer = PromptTemplateRenderer()
+    merger = PromptParameterMerger()
+
+    return PromptAssembler(store, resolver, renderer, merger)

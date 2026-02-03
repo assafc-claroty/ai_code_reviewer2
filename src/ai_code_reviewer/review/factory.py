@@ -4,6 +4,8 @@ Single responsibility: wire up review services with their dependencies
 for different platforms.
 """
 
+# pylint: disable=missing-function-docstring
+
 from typing import TYPE_CHECKING
 
 import structlog
@@ -16,7 +18,9 @@ if TYPE_CHECKING:
 from ai_code_reviewer.llm.base import ModelClient
 from ai_code_reviewer.llm.factory import create_model_client
 from ai_code_reviewer.platforms.base import CommentPublisher, ContextFetcher
-from ai_code_reviewer.platforms.gitlab.client import GitLabClient
+from ai_code_reviewer.platforms.gitlab.comment_client import GitLabCommentClient
+from ai_code_reviewer.platforms.gitlab.context_fetcher import GitLabContextFetcher
+from ai_code_reviewer.platforms.gitlab.http_client import GitLabHTTPClient
 from ai_code_reviewer.platforms.gitlab.publisher import GitLabPublisher
 from ai_code_reviewer.prompts.store import PromptStore
 from ai_code_reviewer.review.formatter import ReviewFormatter, create_formatter
@@ -79,38 +83,31 @@ class ReviewServiceFactory:
         cls,
         settings: Settings | None = None,
     ) -> ReviewServiceComponents:
-        """Create components for GitLab review.
-
-        Args:
-            settings: Application settings (uses defaults if None)
-
-        Returns:
-            Container with all configured components
-        """
         settings = settings or get_settings()
 
-        # Create GitLab client
-        gitlab_client = GitLabClient(
+        http_client = GitLabHTTPClient(
             base_url=settings.gitlab_url,
             token=settings.gitlab_token.get_secret_value(),
         )
 
-        # Create LLM client
+        from ai_code_reviewer.platforms.gitlab.parsers import GitLabResponseParser
+
+        parser = GitLabResponseParser()
+        context_fetcher = GitLabContextFetcher(http_client, parser)
+        comment_client = GitLabCommentClient(http_client, parser)
+
         model_client = create_model_client(settings, model_type="fast")
 
-        # Create publisher
-        comment_publisher = GitLabPublisher(client=gitlab_client)
+        comment_publisher = GitLabPublisher(comment_client=comment_client)
 
-        # Load prompts
         prompt_store = PromptStore(settings.prompts_dir)
         prompt_store.load_all()
 
-        # Create formatter and metrics
         formatter = create_formatter()
         metrics_aggregator = create_metrics_aggregator(model_name=model_client.model_name)
 
         return ReviewServiceComponents(
-            context_fetcher=gitlab_client,
+            context_fetcher=context_fetcher,
             model_client=model_client,
             comment_publisher=comment_publisher,
             prompt_store=prompt_store,

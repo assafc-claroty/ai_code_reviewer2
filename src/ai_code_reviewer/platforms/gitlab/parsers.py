@@ -7,7 +7,7 @@ with validation and error handling.
 from datetime import datetime
 from typing import Any
 
-from ai_code_reviewer.platforms.gitlab.client import GitLabAPIError
+from ai_code_reviewer.platforms.gitlab.exceptions import GitLabAPIError
 from ai_code_reviewer.schemas.mr import (
     Author,
     DiffRefs,
