@@ -1,28 +1,17 @@
 """Integration tests for API webhook endpoints."""
 
-from unittest.mock import AsyncMock, patch
+from collections.abc import Generator
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
+from ai_code_reviewer.api.dependencies import get_config, get_review_scheduler
 from ai_code_reviewer.api.webhooks import router
 from ai_code_reviewer.config import Settings
-
-
-@pytest.fixture
-def app() -> FastAPI:
-    """Create test FastAPI app."""
-    app = FastAPI()
-    app.include_router(router)
-    return app
-
-
-@pytest.fixture
-def client(app: FastAPI) -> TestClient:
-    """Create test client."""
-    return TestClient(app)
+from ai_code_reviewer.review.scheduler import ReviewScheduler
 
 
 @pytest.fixture
@@ -32,6 +21,31 @@ def mock_settings() -> Settings:
         gitlab_webhook_secret=SecretStr("test-webhook-secret"),
         gemini_api_key=SecretStr("test-api-key"),
     )
+
+
+@pytest.fixture
+def mock_scheduler() -> AsyncMock:
+    """Create mock scheduler."""
+    scheduler = AsyncMock(spec=ReviewScheduler)
+    scheduler.schedule = AsyncMock(return_value=None)
+    return scheduler
+
+
+@pytest.fixture
+def app(mock_settings: Settings, mock_scheduler: AsyncMock) -> Generator[FastAPI]:
+    """Create test FastAPI app with dependency overrides."""
+    test_app = FastAPI()
+    test_app.include_router(router)
+    test_app.dependency_overrides[get_config] = lambda: mock_settings
+    test_app.dependency_overrides[get_review_scheduler] = lambda: mock_scheduler
+    yield test_app
+    test_app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def client(app: FastAPI) -> TestClient:
+    """Create test client."""
+    return TestClient(app)
 
 
 @pytest.fixture
@@ -66,20 +80,12 @@ def gitlab_mr_payload() -> dict:
 class TestGitLabWebhook:
     """Tests for GitLab webhook endpoint."""
 
-    @patch("ai_code_reviewer.api.webhooks.get_settings")
-    @patch("ai_code_reviewer.review.factory.schedule_review")
     def test_valid_webhook_accepted(
         self,
-        mock_schedule: AsyncMock,
-        mock_get_settings: AsyncMock,
         client: TestClient,
-        mock_settings: Settings,
         gitlab_mr_payload: dict,
     ) -> None:
         """Test that valid webhook is accepted and scheduled."""
-        mock_get_settings.return_value = mock_settings
-        mock_schedule.return_value = None
-
         response = client.post(
             "/webhooks/gitlab",
             json=gitlab_mr_payload,
@@ -95,17 +101,12 @@ class TestGitLabWebhook:
         assert data["project_id"] == 456
         assert data["mr_iid"] == 123
 
-    @patch("ai_code_reviewer.api.webhooks.get_settings")
     def test_invalid_token_rejected(
         self,
-        mock_get_settings: AsyncMock,
         client: TestClient,
-        mock_settings: Settings,
         gitlab_mr_payload: dict,
     ) -> None:
         """Test that invalid webhook token is rejected."""
-        mock_get_settings.return_value = mock_settings
-
         response = client.post(
             "/webhooks/gitlab",
             json=gitlab_mr_payload,
@@ -118,17 +119,12 @@ class TestGitLabWebhook:
         assert response.status_code == 401
         assert "Invalid webhook token" in response.json()["detail"]
 
-    @patch("ai_code_reviewer.api.webhooks.get_settings")
     def test_missing_token_rejected(
         self,
-        mock_get_settings: AsyncMock,
         client: TestClient,
-        mock_settings: Settings,
         gitlab_mr_payload: dict,
     ) -> None:
         """Test that missing webhook token is rejected."""
-        mock_get_settings.return_value = mock_settings
-
         response = client.post(
             "/webhooks/gitlab",
             json=gitlab_mr_payload,
@@ -139,16 +135,11 @@ class TestGitLabWebhook:
 
         assert response.status_code == 401
 
-    @patch("ai_code_reviewer.api.webhooks.get_settings")
     def test_non_mr_event_ignored(
         self,
-        mock_get_settings: AsyncMock,
         client: TestClient,
-        mock_settings: Settings,
     ) -> None:
         """Test that non-MR events are ignored."""
-        mock_get_settings.return_value = mock_settings
-
         response = client.post(
             "/webhooks/gitlab",
             json={"object_kind": "push"},
@@ -163,16 +154,11 @@ class TestGitLabWebhook:
         assert data["status"] == "ignored"
         assert "Not a merge request event" in data["reason"]
 
-    @patch("ai_code_reviewer.api.webhooks.get_settings")
     def test_invalid_json_rejected(
         self,
-        mock_get_settings: AsyncMock,
         client: TestClient,
-        mock_settings: Settings,
     ) -> None:
         """Test that invalid JSON payload is rejected."""
-        mock_get_settings.return_value = mock_settings
-
         response = client.post(
             "/webhooks/gitlab",
             data="invalid json",
@@ -186,20 +172,12 @@ class TestGitLabWebhook:
         assert response.status_code == 400
         assert "Invalid JSON payload" in response.json()["detail"]
 
-    @patch("ai_code_reviewer.api.webhooks.get_settings")
-    @patch("ai_code_reviewer.review.factory.schedule_review")
     def test_mr_update_action_accepted(
         self,
-        mock_schedule: AsyncMock,
-        mock_get_settings: AsyncMock,
         client: TestClient,
-        mock_settings: Settings,
         gitlab_mr_payload: dict,
     ) -> None:
         """Test that MR update action is accepted."""
-        mock_get_settings.return_value = mock_settings
-        mock_schedule.return_value = None
-
         gitlab_mr_payload["object_attributes"]["action"] = "update"
 
         response = client.post(
@@ -215,17 +193,12 @@ class TestGitLabWebhook:
         data = response.json()
         assert data["status"] == "accepted"
 
-    @patch("ai_code_reviewer.api.webhooks.get_settings")
     def test_mr_close_action_ignored(
         self,
-        mock_get_settings: AsyncMock,
         client: TestClient,
-        mock_settings: Settings,
         gitlab_mr_payload: dict,
     ) -> None:
         """Test that MR close action is ignored."""
-        mock_get_settings.return_value = mock_settings
-
         gitlab_mr_payload["object_attributes"]["action"] = "close"
 
         response = client.post(
@@ -241,13 +214,9 @@ class TestGitLabWebhook:
         data = response.json()
         assert data["status"] == "ignored"
 
-    @patch("ai_code_reviewer.api.webhooks.get_settings")
-    @patch("ai_code_reviewer.review.factory.schedule_review")
     def test_webhook_without_secret_configured(
         self,
-        mock_schedule: AsyncMock,
-        mock_get_settings: AsyncMock,
-        client: TestClient,
+        mock_scheduler: AsyncMock,
         gitlab_mr_payload: dict,
     ) -> None:
         """Test webhook when no secret is configured."""
@@ -255,33 +224,28 @@ class TestGitLabWebhook:
             gitlab_webhook_secret=None,
             gemini_api_key=SecretStr("test-api-key"),
         )
-        mock_get_settings.return_value = settings_no_secret
-        mock_schedule.return_value = None
+        test_app = FastAPI()
+        test_app.include_router(router)
+        test_app.dependency_overrides[get_config] = lambda: settings_no_secret
+        test_app.dependency_overrides[get_review_scheduler] = lambda: mock_scheduler
 
-        response = client.post(
-            "/webhooks/gitlab",
-            json=gitlab_mr_payload,
-            headers={
-                "X-Gitlab-Event": "Merge Request Hook",
-            },
-        )
+        with TestClient(test_app) as test_client:
+            response = test_client.post(
+                "/webhooks/gitlab",
+                json=gitlab_mr_payload,
+                headers={
+                    "X-Gitlab-Event": "Merge Request Hook",
+                },
+            )
 
         assert response.status_code == 200
 
-    @patch("ai_code_reviewer.api.webhooks.get_settings")
-    @patch("ai_code_reviewer.review.factory.schedule_review")
     def test_webhook_schedules_background_task(
         self,
-        mock_schedule: AsyncMock,
-        mock_get_settings: AsyncMock,
         client: TestClient,
-        mock_settings: Settings,
         gitlab_mr_payload: dict,
     ) -> None:
         """Test that webhook schedules background task."""
-        mock_get_settings.return_value = mock_settings
-        mock_schedule.return_value = None
-
         response = client.post(
             "/webhooks/gitlab",
             json=gitlab_mr_payload,
