@@ -33,7 +33,7 @@ class Settings(BaseSettings):  # type: ignore[misc,unused-ignore]
 
     # GitLab settings
     gitlab_url: str = Field(default="https://gitlab.com", description="GitLab instance URL")
-    gitlab_token: SecretStr = Field(description="GitLab API token")
+    gitlab_token: SecretStr | None = Field(default=None, description="GitLab API token")
     gitlab_webhook_secret: SecretStr | None = Field(
         default=None, description="GitLab webhook secret for verification"
     )

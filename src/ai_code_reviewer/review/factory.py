@@ -85,6 +85,9 @@ class ReviewServiceFactory:
     ) -> ReviewServiceComponents:
         settings = settings or get_settings()
 
+        if settings.gitlab_token is None:
+            raise ValueError("GITLAB_TOKEN not configured")
+
         http_client = GitLabHTTPClient(
             base_url=settings.gitlab_url,
             token=settings.gitlab_token.get_secret_value(),

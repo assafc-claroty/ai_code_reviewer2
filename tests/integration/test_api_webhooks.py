@@ -18,6 +18,7 @@ from ai_code_reviewer.review.scheduler import ReviewScheduler
 def mock_settings() -> Settings:
     """Create mock settings."""
     return Settings(
+        gitlab_token=SecretStr("test-token"),
         gitlab_webhook_secret=SecretStr("test-webhook-secret"),
         gemini_api_key=SecretStr("test-api-key"),
     )
@@ -221,6 +222,7 @@ class TestGitLabWebhook:
     ) -> None:
         """Test webhook when no secret is configured."""
         settings_no_secret = Settings(
+            gitlab_token=SecretStr("test-token"),
             gitlab_webhook_secret=None,
             gemini_api_key=SecretStr("test-api-key"),
         )

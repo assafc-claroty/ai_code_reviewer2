@@ -71,6 +71,7 @@ class TestModelClientRegistry:
             return "second"
 
         settings = Settings(
+            gitlab_token=SecretStr("test-token"),
             gemini_api_key=SecretStr("test-key"),
         )
         result = ModelClientRegistry.create("overwrite_test", settings)
@@ -83,6 +84,7 @@ class TestGeminiClientCreation:
     def test_create_gemini_client_fast_model(self) -> None:
         """Test creating Gemini client with fast model."""
         settings = Settings(
+            gitlab_token=SecretStr("test-token"),
             gemini_api_key=SecretStr("test-api-key"),
             gemini_model="gemini-2.5-flash",
             gemini_model_thorough="gemini-2.5-pro",
@@ -96,6 +98,7 @@ class TestGeminiClientCreation:
     def test_create_gemini_client_thorough_model(self) -> None:
         """Test creating Gemini client with thorough model."""
         settings = Settings(
+            gitlab_token=SecretStr("test-token"),
             gemini_api_key=SecretStr("test-api-key"),
             gemini_model="gemini-2.5-flash",
             gemini_model_thorough="gemini-2.5-pro",
@@ -109,6 +112,7 @@ class TestGeminiClientCreation:
     def test_create_gemini_client_missing_api_key_raises_error(self) -> None:
         """Test that missing GEMINI_API_KEY raises ValueError."""
         settings = Settings(
+            gitlab_token=SecretStr("test-token"),
             gemini_api_key=None,
         )
 
@@ -122,6 +126,7 @@ class TestVertexClientCreation:
     def test_create_vertex_client_fast_model(self) -> None:
         """Test creating Vertex AI client with fast model."""
         settings = Settings(
+            gitlab_token=SecretStr("test-token"),
             vertex_project="test-project",
             vertex_location="us-central1",
             gemini_model="gemini-2.5-flash",
@@ -136,6 +141,7 @@ class TestVertexClientCreation:
     def test_create_vertex_client_thorough_model(self) -> None:
         """Test creating Vertex AI client with thorough model."""
         settings = Settings(
+            gitlab_token=SecretStr("test-token"),
             vertex_project="test-project",
             vertex_location="us-central1",
             gemini_model="gemini-2.5-flash",
@@ -150,6 +156,7 @@ class TestVertexClientCreation:
     def test_create_vertex_client_missing_project_raises_error(self) -> None:
         """Test that missing VERTEX_PROJECT raises ValueError."""
         settings = Settings(
+            gitlab_token=SecretStr("test-token"),
             vertex_project=None,
             use_vertex_ai=True,
         )
@@ -164,6 +171,7 @@ class TestGetProviderFromSettings:
     def test_returns_vertex_when_enabled(self) -> None:
         """Test that Vertex AI is returned when enabled."""
         settings = Settings(
+            gitlab_token=SecretStr("test-token"),
             use_vertex_ai=True,
             vertex_project="test-project",
         )
@@ -174,6 +182,7 @@ class TestGetProviderFromSettings:
     def test_returns_google_ai_studio_by_default(self) -> None:
         """Test that Google AI Studio is returned by default."""
         settings = Settings(
+            gitlab_token=SecretStr("test-token"),
             use_vertex_ai=False,
             gemini_api_key=SecretStr("test-key"),
         )
@@ -184,6 +193,7 @@ class TestGetProviderFromSettings:
     def test_returns_google_ai_studio_when_vertex_not_set(self) -> None:
         """Test that Google AI Studio is returned when Vertex AI not configured."""
         settings = Settings(
+            gitlab_token=SecretStr("test-token"),
             gemini_api_key=SecretStr("test-key"),
         )
 
@@ -197,6 +207,7 @@ class TestCreateModelClient:
     def test_create_model_client_default_provider(self) -> None:
         """Test creating model client with default provider."""
         settings = Settings(
+            gitlab_token=SecretStr("test-token"),
             gemini_api_key=SecretStr("test-api-key"),
             gemini_model="gemini-2.5-flash",
         )
@@ -209,6 +220,7 @@ class TestCreateModelClient:
     def test_create_model_client_vertex_provider(self) -> None:
         """Test creating model client with Vertex AI provider."""
         settings = Settings(
+            gitlab_token=SecretStr("test-token"),
             use_vertex_ai=True,
             vertex_project="test-project",
             vertex_location="us-central1",
@@ -223,6 +235,7 @@ class TestCreateModelClient:
     def test_create_model_client_thorough_type(self) -> None:
         """Test creating model client with thorough type."""
         settings = Settings(
+            gitlab_token=SecretStr("test-token"),
             gemini_api_key=SecretStr("test-api-key"),
             gemini_model="gemini-2.5-flash",
             gemini_model_thorough="gemini-2.5-pro",
@@ -236,6 +249,7 @@ class TestCreateModelClient:
     def test_create_model_client_defaults_to_fast(self) -> None:
         """Test that model client defaults to fast type."""
         settings = Settings(
+            gitlab_token=SecretStr("test-token"),
             gemini_api_key=SecretStr("test-api-key"),
             gemini_model="gemini-2.5-flash",
             gemini_model_thorough="gemini-2.5-pro",

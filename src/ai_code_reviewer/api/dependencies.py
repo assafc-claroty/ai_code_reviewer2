@@ -101,6 +101,9 @@ async def get_gitlab_client(
     config: ConfigDep,
 ) -> AsyncGenerator[GitLabClient]:
     """Get GitLab API client."""
+    if config.gitlab_token is None:
+        raise ValueError("GITLAB_TOKEN not configured")
+
     client = GitLabClient(
         base_url=config.gitlab_url,
         token=config.gitlab_token.get_secret_value(),
