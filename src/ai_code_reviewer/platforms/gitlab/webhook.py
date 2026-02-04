@@ -47,22 +47,30 @@ class GitLabWebhookParser(WebhookParser):
             self._logger.debug("Cannot handle payload", object_kind=payload.get("object_kind"))
             return None
 
-        attrs = payload["object_attributes"]
-        project = payload["project"]
+        attrs = payload.get("object_attributes")
+        project = payload.get("project")
+
+        if not isinstance(attrs, dict) or not isinstance(project, dict):
+            self._logger.error(
+                "Invalid payload structure",
+                attrs_valid=isinstance(attrs, dict),
+                project_valid=isinstance(project, dict),
+            )
+            return None
 
         action = attrs.get("action", "")
 
         # Check if this action should trigger a review
         if action not in REVIEWABLE_ACTIONS:
-            if action in TERMINAL_ACTIONS:
-                self._logger.info(
-                    "Ignoring MR event - MR is closed or merged",
-                    action=action,
-                    mr_iid=attrs.get("iid"),
-                    project_id=project.get("id"),
-                )
-            else:
-                self._logger.debug("Ignoring non-reviewable action", action=action)
+            log_msg = (
+                "Ignoring MR event - MR is closed or merged"
+                if action in TERMINAL_ACTIONS
+                else "Ignoring non-reviewable action"
+            )
+            log_method = self._logger.info if action in TERMINAL_ACTIONS else self._logger.debug
+            log_method(
+                log_msg, action=action, mr_iid=attrs.get("iid"), project_id=project.get("id")
+            )
             return None
 
         # Skip draft MRs
@@ -89,19 +97,27 @@ class GitLabWebhookParser(WebhookParser):
             self._logger.warning("No commit SHA in webhook payload")
             return None
 
-        return ReviewRequest(
-            platform="gitlab",
-            project_id=project["id"],
-            mr_iid=attrs["iid"],
-            project_path=project.get("path_with_namespace", project.get("name", "")),
-            action=action,
-            sha=sha,
-            source_branch=attrs["source_branch"],
-            target_branch=attrs["target_branch"],
-            title=attrs["title"],
-            author_username=author_username,
-            force=False,
-        )
+        try:
+            project_path = project.get("path_with_namespace") or project.get("name") or "unknown"
+            return ReviewRequest(
+                platform="gitlab",
+                project_id=project["id"],
+                mr_iid=attrs["iid"],
+                project_path=project_path,
+                action=action,
+                sha=sha,
+                source_branch=attrs["source_branch"],
+                target_branch=attrs["target_branch"],
+                title=attrs["title"],
+                author_username=author_username,
+                force=False,
+            )
+        except KeyError as e:
+            self._logger.error(
+                "Invalid payload: missing required field",
+                field=str(e),
+            )
+            return None
 
     def verify_signature(
         self,

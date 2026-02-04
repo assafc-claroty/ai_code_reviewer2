@@ -2,8 +2,9 @@
 
 import asyncio
 from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Protocol
 
 from fastapi import Depends
 from redis.asyncio import Redis
@@ -20,6 +21,30 @@ from ai_code_reviewer.storage.cache import (
     NullFileCache,
     RedisFileCache,
 )
+
+
+class AsyncCloseable(Protocol):
+    async def close(self) -> None:
+        """Close the resource."""
+        ...
+
+
+@asynccontextmanager
+async def managed_client[T](client: T) -> AsyncGenerator[T]:
+    """Manage client lifecycle with automatic cleanup.
+
+    Args:
+        client: Client instance with optional close() method
+
+    Yields:
+        The client instance
+    """
+    try:
+        yield client
+    finally:
+        if hasattr(client, "close") and callable(client.close):
+            await client.close()
+
 
 # Global Redis connection pool (lazy initialization with lock for thread safety)
 # pylint: disable=invalid-name,global-statement
@@ -108,10 +133,8 @@ async def get_gitlab_client(
         base_url=config.gitlab_url,
         token=config.gitlab_token.get_secret_value(),
     )
-    try:
-        yield client
-    finally:
-        await client.close()
+    async with managed_client(client) as managed:
+        yield managed
 
 
 GitLabClientDep = Annotated[GitLabClient, Depends(get_gitlab_client)]
@@ -144,10 +167,8 @@ async def get_model_client(
         model_name=config.gemini_model,
         api_key=config.gemini_api_key.get_secret_value(),
     )
-    try:
-        yield client
-    finally:
-        await client.close()
+    async with managed_client(client) as managed:
+        yield managed
 
 
 ModelClientDep = Annotated[GoogleGenAIClient, Depends(get_model_client)]

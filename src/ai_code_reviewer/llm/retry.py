@@ -208,36 +208,14 @@ class RetryableModelClient(ModelClient):
     ) -> GenerationResult[T]:
         """Generate with retry logic."""
         await self._rate_limiter.acquire()
-        return await self._generate_with_retry(prompt, output_schema, config)
-
-    async def _generate_with_retry(
-        self,
-        prompt: AssembledPrompt,
-        output_schema: type[T],
-        config: GenerationConfig | None,
-    ) -> GenerationResult[T]:
-        """Internal generate with retry logic."""
-        log = logger.bind(function="generate")
-        async for attempt in AsyncRetrying(
-            retry=retry_if_exception(is_retryable_error),
-            stop=stop_after_attempt(self._max_retries),
-            wait=wait_exponential(multiplier=2.0, min=1.0, max=60.0),
-            reraise=True,
-        ):
-            with attempt:
-                try:
-                    return await self._client.generate(prompt, output_schema, config)
-                except Exception as e:
-                    attempt_num = attempt.retry_state.attempt_number
-                    if is_retryable_error(e) and attempt_num < self._max_retries:
-                        log.warning(
-                            "Retrying after error",
-                            attempt=attempt_num,
-                            max_attempts=self._max_retries,
-                            error=str(e),
-                        )
-                    raise
-        raise RuntimeError("Retry logic failed unexpectedly")
+        result: GenerationResult[T] = await self._execute_with_retry(
+            self._client.generate,
+            "generate",
+            prompt,
+            output_schema,
+            config,
+        )
+        return result
 
     async def generate_text(
         self,
@@ -246,15 +224,36 @@ class RetryableModelClient(ModelClient):
     ) -> TextGenerationResult:
         """Generate text with retry logic."""
         await self._rate_limiter.acquire()
-        return await self._generate_text_with_retry(prompt, config)
+        result: TextGenerationResult = await self._execute_with_retry(
+            self._client.generate_text,
+            "generate_text",
+            prompt,
+            config,
+        )
+        return result
 
-    async def _generate_text_with_retry(
+    async def _execute_with_retry(
         self,
-        prompt: AssembledPrompt,
-        config: GenerationConfig | None,
-    ) -> TextGenerationResult:
-        """Internal generate_text with retry logic."""
-        log = logger.bind(function="generate_text")
+        operation: Callable[..., Awaitable[Any]],
+        operation_name: str,
+        *args: Any,
+        **kwargs: Any,
+    ) -> Any:
+        """Execute operation with retry logic.
+
+        Args:
+            operation: The async operation to execute
+            operation_name: Name for logging
+            *args: Positional arguments for the operation
+            **kwargs: Keyword arguments for the operation
+
+        Returns:
+            Result from the operation
+
+        Raises:
+            Exception: Re-raises the last exception if all retries fail
+        """
+        log = logger.bind(function=operation_name)
         async for attempt in AsyncRetrying(
             retry=retry_if_exception(is_retryable_error),
             stop=stop_after_attempt(self._max_retries),
@@ -263,7 +262,7 @@ class RetryableModelClient(ModelClient):
         ):
             with attempt:
                 try:
-                    return await self._client.generate_text(prompt, config)
+                    return await operation(*args, **kwargs)
                 except Exception as e:
                     attempt_num = attempt.retry_state.attempt_number
                     if is_retryable_error(e) and attempt_num < self._max_retries:

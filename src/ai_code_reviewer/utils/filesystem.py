@@ -14,8 +14,8 @@ class FileReader(Protocol):
 class YamlFileReader:
     def read_yaml(self, path: Path) -> dict[str, Any]:
         with path.open("r", encoding="utf-8") as f:
-            result: dict[str, Any] = yaml.safe_load(f)
-            return result
+            result = yaml.safe_load(f)
+            return result if result is not None else {}
 
     def glob(self, pattern: str, base: Path) -> list[Path]:
         return list(base.glob(pattern))

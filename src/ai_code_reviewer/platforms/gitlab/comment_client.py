@@ -95,6 +95,9 @@ class GitLabCommentClient:
         path: str = "",
         recursive: bool = False,
     ) -> list[dict[str, Any]]:
+        if path and (".." in path or path.startswith("/")):
+            raise ValueError(f"Invalid path: directory traversal not allowed: {path}")
+
         params: dict[str, Any] = {"ref": ref, "per_page": 100}
         if path:
             params["path"] = path

@@ -1,6 +1,7 @@
 """CLI entry point for AI Code Reviewer."""
 
 from pathlib import Path
+from typing import NoReturn
 
 import click
 from rich.console import Console
@@ -9,6 +10,20 @@ from rich.table import Table
 from ai_code_reviewer import __version__
 
 console = Console()
+
+
+def handle_prompt_not_found(prompt_id: str, error: Exception) -> NoReturn:
+    """Handle PromptNotFoundError consistently.
+
+    Args:
+        prompt_id: The prompt ID that was not found
+        error: The exception that was raised
+
+    Raises:
+        SystemExit: Always raises with exit code 1
+    """
+    console.print(f"[red]Prompt '{prompt_id}' not found[/red]")
+    raise SystemExit(1) from error
 
 
 @click.group()
@@ -110,8 +125,7 @@ def prompts_show(prompt_id: str, prompts_dir: Path) -> None:
     try:
         config = store.get_prompt(prompt_id.strip())
     except PromptNotFoundError as e:
-        console.print(f"[red]Prompt '{prompt_id}' not found[/red]")
-        raise SystemExit(1) from e
+        handle_prompt_not_found(prompt_id, e)
 
     console.print(f"[bold cyan]Prompt: {config.id}[/bold cyan]")
     console.print(f"Version: {config.version}")
@@ -157,8 +171,7 @@ def prompts_test(  # pylint: disable=too-many-locals
     try:
         store.get_prompt(prompt_id)
     except PromptNotFoundError as e:
-        console.print(f"[red]Prompt '{prompt_id}' not found[/red]")
-        raise SystemExit(1) from e
+        handle_prompt_not_found(prompt_id, e)
 
     file_context = create_file_context(file)
     context_artifact = create_mock_context_artifact(file_context)

@@ -73,12 +73,19 @@ class GitLabResponseParser:
             )
 
         diff_refs = None
-        if data.get("diff_refs"):
-            diff_refs = DiffRefs(
-                base_sha=data["diff_refs"]["base_sha"],
-                head_sha=data["diff_refs"]["head_sha"],
-                start_sha=data["diff_refs"]["start_sha"],
-            )
+        diff_refs_data = data.get("diff_refs")
+        if diff_refs_data and isinstance(diff_refs_data, dict):
+            try:
+                diff_refs = DiffRefs(
+                    base_sha=diff_refs_data["base_sha"],
+                    head_sha=diff_refs_data["head_sha"],
+                    start_sha=diff_refs_data["start_sha"],
+                )
+            except KeyError as e:
+                raise GitLabAPIError(
+                    f"Invalid diff_refs structure: missing field {e}",
+                    response_body=str(diff_refs_data)[:500],
+                ) from e
 
         return MergeRequest(
             id=data["id"],

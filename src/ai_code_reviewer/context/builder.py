@@ -270,7 +270,15 @@ class ContextBuilder:
                 file_path=file_path,
                 ref=mr.target_branch,
             )
-        except Exception:
+        except FileNotFoundError:
+            return None
+        except Exception as e:
+            self._logger.warning(
+                "Unexpected error fetching file",
+                file=file_path,
+                error=str(e),
+                error_type=type(e).__name__,
+            )
             return None
 
 
