@@ -37,7 +37,7 @@ repos:
         # Uses [tool.black] config from pyproject.toml
 
   # =============================================================================
-  # Python linting - Ruff (fast linter + formatter)
+  # Python linting - Ruff (fast linter)
   # =============================================================================
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.8.6
@@ -45,8 +45,8 @@ repos:
       - id: ruff
         args: [--fix, --exit-non-zero-on-fix]
         # Uses [tool.ruff] config from pyproject.toml
-      - id: ruff-format
-        # Uses [tool.ruff] config from pyproject.toml
+      # - id: ruff-format  # Disabled
+      #   # Uses [tool.ruff] config from pyproject.toml
 
   # =============================================================================
   # Type checking - mypy
