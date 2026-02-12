@@ -65,6 +65,7 @@ class GitLabHTTPClient:
         retry=retry_if_exception_type(GitLabRateLimitError),
         wait=wait_exponential(multiplier=1, min=1, max=60),
         stop=stop_after_attempt(5),
+        reraise=True,
     )
     async def request_json(
         self,
@@ -83,6 +84,7 @@ class GitLabHTTPClient:
         retry=retry_if_exception_type(GitLabRateLimitError),
         wait=wait_exponential(multiplier=1, min=1, max=60),
         stop=stop_after_attempt(5),
+        reraise=True,
     )
     async def request_text(
         self,

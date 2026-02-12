@@ -177,7 +177,9 @@ class TestReviewServiceFactory:
     async def test_create_and_run_gitlab_review_creates_orchestrator_and_runs(
         self, test_settings
     ) -> None:
-        from ai_code_reviewer.schemas.review import ReviewRun, ReviewRunStatus
+        from datetime import datetime
+
+        from ai_code_reviewer.schemas.review import ReviewRun, ReviewRunStatus, ReviewTrigger
 
         request = ReviewRequest(
             platform="gitlab",
@@ -195,17 +197,24 @@ class TestReviewServiceFactory:
 
         mock_run = ReviewRun(
             run_id="test_run",
+            mr_iid=456,
+            project_id=123,
+            mr_sha="abc1234",
             status=ReviewRunStatus.COMPLETED,
-            trigger=MagicMock(),
-            created_at=MagicMock(),
+            trigger=ReviewTrigger.WEBHOOK,
+            created_at=datetime.now(),
         )
+
+        mock_model_client = MagicMock()
+        mock_model_client.model_name = "test-model"
+        mock_model_client.close = AsyncMock()
 
         with (
             patch("ai_code_reviewer.review.factory.GitLabHTTPClient"),
             patch("ai_code_reviewer.review.factory.create_model_client") as mock_create_client,
             patch("ai_code_reviewer.review.factory.ReviewOrchestrator") as mock_orchestrator_class,
         ):
-            mock_create_client.return_value = MagicMock(model_name="test-model")
+            mock_create_client.return_value = mock_model_client
             mock_orchestrator = MagicMock()
             mock_orchestrator.review = AsyncMock(return_value=mock_run)
             mock_orchestrator_class.return_value = mock_orchestrator
@@ -222,7 +231,9 @@ class TestReviewServiceFactory:
     async def test_create_and_run_gitlab_review_closes_components_on_success(
         self, test_settings
     ) -> None:
-        from ai_code_reviewer.schemas.review import ReviewRun, ReviewRunStatus
+        from datetime import datetime
+
+        from ai_code_reviewer.schemas.review import ReviewRun, ReviewRunStatus, ReviewTrigger
 
         request = ReviewRequest(
             platform="gitlab",
@@ -240,13 +251,20 @@ class TestReviewServiceFactory:
 
         mock_run = ReviewRun(
             run_id="test_run",
+            mr_iid=456,
+            project_id=123,
+            mr_sha="abc1234",
             status=ReviewRunStatus.COMPLETED,
-            trigger=MagicMock(),
-            created_at=MagicMock(),
+            trigger=ReviewTrigger.WEBHOOK,
+            created_at=datetime.now(),
         )
 
         mock_context_fetcher = MagicMock()
         mock_context_fetcher.close = AsyncMock()
+
+        mock_model_client = MagicMock()
+        mock_model_client.model_name = "test-model"
+        mock_model_client.close = AsyncMock()
 
         with (
             patch("ai_code_reviewer.review.factory.GitLabHTTPClient"),
@@ -254,7 +272,7 @@ class TestReviewServiceFactory:
             patch("ai_code_reviewer.review.factory.GitLabContextFetcher") as mock_fetcher_class,
             patch("ai_code_reviewer.review.factory.ReviewOrchestrator") as mock_orchestrator_class,
         ):
-            mock_create_client.return_value = MagicMock(model_name="test-model")
+            mock_create_client.return_value = mock_model_client
             mock_fetcher_class.return_value = mock_context_fetcher
             mock_orchestrator = MagicMock()
             mock_orchestrator.review = AsyncMock(return_value=mock_run)
@@ -266,6 +284,7 @@ class TestReviewServiceFactory:
             )
 
             mock_context_fetcher.close.assert_called_once()
+            mock_model_client.close.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_create_and_run_gitlab_review_closes_components_on_error(
@@ -288,13 +307,17 @@ class TestReviewServiceFactory:
         mock_context_fetcher = MagicMock()
         mock_context_fetcher.close = AsyncMock()
 
+        mock_model_client = MagicMock()
+        mock_model_client.model_name = "test-model"
+        mock_model_client.close = AsyncMock()
+
         with (
             patch("ai_code_reviewer.review.factory.GitLabHTTPClient"),
             patch("ai_code_reviewer.review.factory.create_model_client") as mock_create_client,
             patch("ai_code_reviewer.review.factory.GitLabContextFetcher") as mock_fetcher_class,
             patch("ai_code_reviewer.review.factory.ReviewOrchestrator") as mock_orchestrator_class,
         ):
-            mock_create_client.return_value = MagicMock(model_name="test-model")
+            mock_create_client.return_value = mock_model_client
             mock_fetcher_class.return_value = mock_context_fetcher
             mock_orchestrator = MagicMock()
             mock_orchestrator.review = AsyncMock(side_effect=RuntimeError("Test error"))
@@ -307,13 +330,16 @@ class TestReviewServiceFactory:
                 )
 
             mock_context_fetcher.close.assert_called_once()
+            mock_model_client.close.assert_called_once()
 
 
 class TestScheduleReview:
     @pytest.mark.asyncio
     async def test_schedule_review_calls_factory(self) -> None:
+        from datetime import datetime
+
         from ai_code_reviewer.review.factory import schedule_review
-        from ai_code_reviewer.schemas.review import ReviewRun, ReviewRunStatus
+        from ai_code_reviewer.schemas.review import ReviewRun, ReviewRunStatus, ReviewTrigger
 
         request = ReviewRequest(
             platform="gitlab",
@@ -331,9 +357,12 @@ class TestScheduleReview:
 
         mock_run = ReviewRun(
             run_id="test_run",
+            mr_iid=456,
+            project_id=123,
+            mr_sha="abc1234",
             status=ReviewRunStatus.COMPLETED,
-            trigger=MagicMock(),
-            created_at=MagicMock(),
+            trigger=ReviewTrigger.WEBHOOK,
+            created_at=datetime.now(),
         )
 
         with patch.object(

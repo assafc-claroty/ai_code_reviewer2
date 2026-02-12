@@ -4,12 +4,12 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from ai_code_reviewer.llm.base import TokenUsage
 from ai_code_reviewer.review.synthesizer import ReviewSynthesizer, SynthesisResult
 from ai_code_reviewer.schemas.review import (
     CrossFileIssue,
     Severity,
     SynthesisOutput,
-    TokenUsage,
 )
 
 
@@ -62,7 +62,7 @@ class TestReviewSynthesizer:
 
         mock_result = MagicMock()
         mock_result.content = mock_synthesis_output
-        mock_result.usage = TokenUsage(input_tokens=100, output_tokens=50)
+        mock_result.usage = TokenUsage(input_tokens=100, output_tokens=50, total_tokens=150)
         mock_model_client.generate.return_value = mock_result
 
         await synthesizer.synthesize(sample_context_artifact, file_findings)
@@ -96,7 +96,7 @@ class TestReviewSynthesizer:
         )
         mock_result = MagicMock()
         mock_result.content = mock_synthesis_output
-        mock_result.usage = TokenUsage(input_tokens=100, output_tokens=50)
+        mock_result.usage = TokenUsage(input_tokens=100, output_tokens=50, total_tokens=150)
         mock_model_client.generate.return_value = mock_result
 
         await synthesizer.synthesize(
@@ -122,6 +122,7 @@ class TestReviewSynthesizer:
             files=["a.py", "b.py"],
             severity="high",
             category="architecture",
+            message="Test issue",
             description="Test issue",
         )
 
@@ -135,7 +136,7 @@ class TestReviewSynthesizer:
 
         mock_result = MagicMock()
         mock_result.content = mock_synthesis_output
-        mock_result.usage = TokenUsage(input_tokens=100, output_tokens=50)
+        mock_result.usage = TokenUsage(input_tokens=100, output_tokens=50, total_tokens=150)
         mock_model_client.generate.return_value = mock_result
 
         result = await synthesizer.synthesize(sample_context_artifact, file_findings)
@@ -167,7 +168,7 @@ class TestReviewSynthesizer:
 
         mock_result = MagicMock()
         mock_result.content = mock_synthesis_output
-        mock_result.usage = TokenUsage(input_tokens=50, output_tokens=20)
+        mock_result.usage = TokenUsage(input_tokens=50, output_tokens=20, total_tokens=70)
         mock_model_client.generate.return_value = mock_result
 
         result = await synthesizer.synthesize(sample_context_artifact, [])
@@ -235,7 +236,7 @@ class TestReviewSynthesizer:
 
         mock_result = MagicMock()
         mock_result.content = mock_synthesis_output
-        mock_result.usage = TokenUsage(input_tokens=200, output_tokens=100)
+        mock_result.usage = TokenUsage(input_tokens=200, output_tokens=100, total_tokens=300)
         mock_model_client.generate.return_value = mock_result
 
         result = await synthesizer.synthesize(sample_context_artifact, file_findings)
@@ -261,7 +262,7 @@ class TestReviewSynthesizer:
 
         mock_result = MagicMock()
         mock_result.content = mock_synthesis_output
-        mock_result.usage = TokenUsage(input_tokens=150, output_tokens=75)
+        mock_result.usage = TokenUsage(input_tokens=150, output_tokens=75, total_tokens=225)
         mock_model_client.generate.return_value = mock_result
 
         result = await synthesizer.synthesize(sample_context_artifact, [])
@@ -280,6 +281,7 @@ class TestReviewSynthesizer:
             files=["auth.py", "user.py", "session.py"],
             severity="high",
             category="security",
+            message="Authentication bypass vulnerability",
             description="Authentication bypass vulnerability",
         )
 
@@ -293,7 +295,7 @@ class TestReviewSynthesizer:
 
         mock_result = MagicMock()
         mock_result.content = mock_synthesis_output
-        mock_result.usage = TokenUsage(input_tokens=100, output_tokens=50)
+        mock_result.usage = TokenUsage(input_tokens=100, output_tokens=50, total_tokens=150)
         mock_model_client.generate.return_value = mock_result
 
         result = await synthesizer.synthesize(sample_context_artifact, [])
