@@ -14,6 +14,12 @@ from ai_code_reviewer.schemas.review import (
     RunMetrics,
     Severity,
 )
+from ai_code_reviewer.schemas.validation import (
+    ValidationReport,
+    ValidationResult,
+    ValidationStatus,
+)
+from ai_code_reviewer.schemas.validation_builder import ValidationResultBuilder
 
 __all__ = [
     "AssembledPrompt",
@@ -37,4 +43,9 @@ __all__ = [
     "RunMetrics",
     # Review schemas
     "Severity",
+    # Validation schemas
+    "ValidationReport",
+    "ValidationResult",
+    "ValidationResultBuilder",
+    "ValidationStatus",
 ]

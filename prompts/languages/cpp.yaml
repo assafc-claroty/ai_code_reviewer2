@@ -14,7 +14,7 @@ context_injection: |
   - Check for memory leaks and double-free issues
   - Be careful with pointer arithmetic
 
-  ### Modern C++ (C++17/20)
+  ### Modern C++ (C++17/20/23)
   - Use `auto` for complex type declarations
   - Prefer range-based for loops
   - Use `std::optional` instead of null pointers for optional values

@@ -40,6 +40,7 @@ dependencies = [
     "opentelemetry-sdk>=1.28.0",
     "opentelemetry-exporter-otlp>=1.28.0",
     "tiktoken>=0.8.0",
+    "pyjwt[crypto]>=2.8.0",
 ]
 
 [project.optional-dependencies]
@@ -214,6 +215,7 @@ py-version = "3.13"
 disable = [
     "missing-module-docstring",      # C0114: Module docstrings not always needed
     "missing-class-docstring",       # C0115: Allow dataclasses without docstrings
+    "missing-function-docstring",    # C0116: Function docstrings not always needed
     "too-few-public-methods",        # R0903: Allow small classes (e.g., Pydantic models)
     "too-many-instance-attributes",  # R0902: Complex domain models may need many attrs
     "too-many-arguments",            # R0913: Factory functions may need many params

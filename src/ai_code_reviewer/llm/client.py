@@ -98,6 +98,17 @@ class GoogleGenAIClient(ModelClient):
     def model_name(self) -> str:
         return self._model_name
 
+    async def validate_credentials(self) -> None:
+        """Validate API credentials by making a minimal API call.
+
+        Raises:
+            Exception: If credentials are invalid or API is unreachable.
+        """
+        await self._client.aio.models.count_tokens(
+            model=self._model_name,
+            contents="test",
+        )
+
     def _build_contents(self, prompt: AssembledPrompt) -> str:
         """Build content string from prompt."""
         return f"{prompt.system_prompt}\n\n{prompt.user_prompt}"

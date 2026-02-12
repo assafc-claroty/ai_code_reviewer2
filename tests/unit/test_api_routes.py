@@ -8,6 +8,7 @@ from ai_code_reviewer.api.routes import (
     health_check,
     list_prompts,
     trigger_review,
+    validation_check,
 )
 
 
@@ -34,6 +35,29 @@ class TestHealthCheck:
 
         parsed = datetime.fromisoformat(response.timestamp)
         assert parsed is not None
+
+
+@pytest.mark.asyncio
+class TestValidationCheck:
+    async def test_validation_check_returns_report(self, test_settings) -> None:
+        from ai_code_reviewer.schemas.validation import (
+            ValidationReport,
+            ValidationStatus,
+        )
+
+        report = await validation_check(test_settings)
+        assert isinstance(report, ValidationReport)
+        assert report.overall_status in (
+            ValidationStatus.SUCCESS,
+            ValidationStatus.FAILED,
+        )
+        assert len(report.results) >= 1
+        assert report.completed_at is not None
+
+    async def test_validation_check_includes_gemini_result(self, test_settings) -> None:
+        report = await validation_check(test_settings)
+        services = [r.service for r in report.results]
+        assert "Gemini" in services or any("Gemini" in s for s in services)
 
 
 @pytest.mark.asyncio
@@ -168,7 +192,7 @@ class TestListPrompts:
             """
 version: "1.0"
 id: "test-prompt"
-type: "global"
+type: "base"
 system_prompt: "Test prompt"
 """
         )

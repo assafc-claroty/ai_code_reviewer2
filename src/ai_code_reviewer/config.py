@@ -39,6 +39,7 @@ class Settings(BaseSettings):  # type: ignore[misc,unused-ignore]
     )
 
     # GitHub settings (Phase 4)
+    github_token: SecretStr | None = Field(default=None, description="GitHub personal access token")
     github_app_id: str | None = Field(default=None, description="GitHub App ID")
     github_private_key: SecretStr | None = Field(default=None, description="GitHub App private key")
     github_webhook_secret: SecretStr | None = Field(
@@ -97,6 +98,19 @@ class Settings(BaseSettings):  # type: ignore[misc,unused-ignore]
     enable_metrics: bool = Field(default=True, description="Enable Prometheus metrics")
     enable_tracing: bool = Field(default=False, description="Enable OpenTelemetry tracing")
     otlp_endpoint: str | None = Field(default=None, description="OTLP exporter endpoint")
+
+    # Startup validation
+    validate_on_startup: bool = Field(
+        default=True, description="Run API key validation on service startup"
+    )
+    fail_on_validation_error: bool = Field(
+        default=False,
+        description="Exit on validation failure (if false, log and continue)",
+    )
+    validation_test_write_permissions: bool = Field(
+        default=False,
+        description="Test write permissions for GitLab/GitHub (requires test project)",
+    )
 
     # Security
     secret_patterns: list[str] = Field(

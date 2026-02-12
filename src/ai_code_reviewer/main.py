@@ -50,12 +50,40 @@ def create_app() -> FastAPI:
             environment=settings.app_env,
         )
 
-        # Load prompts
         from ai_code_reviewer.prompts.store import PromptStore
+        from ai_code_reviewer.schemas.validation import ValidationStatus
 
         store = PromptStore(settings.prompts_dir)
         store.load_all()
         logger.info("Prompts loaded", count=len(store.list_prompts()))
+
+        if settings.validate_on_startup:
+            from ai_code_reviewer.startup.validation import StartupValidator
+
+            logger.info("Running startup validation")
+            validator = StartupValidator(settings)
+            report = await validator.validate_all()
+            for result in report.results:
+                if result.status == ValidationStatus.SUCCESS:
+                    logger.info("validation passed", service=result.service)
+                elif result.status == ValidationStatus.FAILED:
+                    logger.error(
+                        "validation failed",
+                        service=result.service,
+                        error=result.error,
+                    )
+                else:
+                    logger.info("validation skipped", service=result.service)
+            if report.overall_status == ValidationStatus.SUCCESS:
+                logger.info("Startup validation completed", status="success")
+            elif settings.fail_on_validation_error:
+                logger.critical("Startup validation failed, exiting")
+                raise RuntimeError("Startup validation failed") from None
+            else:
+                logger.warning(
+                    "Startup validation failed but continuing",
+                    fail_on_validation_error=False,
+                )
 
     @app.on_event("shutdown")
     async def shutdown_event() -> None:

@@ -1,13 +1,16 @@
 """CLI entry point for AI Code Reviewer."""
 
 from pathlib import Path
-from typing import NoReturn
+from typing import TYPE_CHECKING, NoReturn
 
 import click
 from rich.console import Console
 from rich.table import Table
 
 from ai_code_reviewer import __version__
+
+if TYPE_CHECKING:
+    from ai_code_reviewer.schemas.validation import ValidationResult
 
 console = Console()
 
@@ -245,29 +248,61 @@ def review_trigger(
         raise SystemExit(1) from e
 
 
+def _display_validation_result(result: "ValidationResult") -> None:
+    from ai_code_reviewer.schemas.validation import ValidationStatus
+
+    if result.status == ValidationStatus.SUCCESS:
+        console.print(f"[green]✓[/green] {result.service}: {result.message}")
+    elif result.status == ValidationStatus.FAILED:
+        console.print(
+            f"[red]✗[/red] {result.service}: {result.message}"
+            + (f" ({result.error})" if result.error else "")
+        )
+    else:
+        console.print(f"[yellow]⊘[/yellow] {result.service}: {result.message}")
+
+
 @cli.command()
+@click.option("--validate", is_flag=True, help="Run full API key/token validation")
 @click.pass_context
-def health(ctx: click.Context) -> None:
+def health(ctx: click.Context, validate: bool) -> None:
     """Check application health."""
+    import asyncio
+
     console.print("[bold]Health Check[/bold]")
 
     try:
         settings = ctx.obj["settings"]
         console.print("[green]✓[/green] Configuration loaded")
 
-        if settings.gitlab_token:
-            console.print("[green]✓[/green] GitLab token configured")
-        else:
-            console.print("[yellow]![/yellow] GitLab token not configured")
+        if not validate:
+            if settings.gitlab_token:
+                console.print("[green]✓[/green] GitLab token configured")
+            else:
+                console.print("[yellow]![/yellow] GitLab token not configured")
 
-        if settings.gemini_api_key:
-            console.print("[green]✓[/green] Gemini API key configured")
-        else:
-            console.print("[red]✗[/red] Gemini API key not configured")
+            if settings.gemini_api_key:
+                console.print("[green]✓[/green] Gemini API key configured")
+            else:
+                console.print("[red]✗[/red] Gemini API key not configured")
 
-        console.print(f"\n[bold]Environment:[/bold] {settings.app_env}")
-        console.print(f"[bold]Prompts Directory:[/bold] {settings.prompts_dir}")
+            console.print(f"\n[bold]Environment:[/bold] {settings.app_env}")
+            console.print(f"[bold]Prompts Directory:[/bold] {settings.prompts_dir}")
+            return
 
+        from ai_code_reviewer.schemas.validation import ValidationStatus
+        from ai_code_reviewer.startup.validation import StartupValidator
+
+        async def run_validation() -> None:
+            validator = StartupValidator(settings)
+            report = await validator.validate_all()
+            for result in report.results:
+                _display_validation_result(result)
+            console.print(f"\n[bold]Overall:[/bold] {report.overall_status.value}")
+            if report.overall_status == ValidationStatus.FAILED:
+                raise SystemExit(1)
+
+        asyncio.run(run_validation())
     except Exception as e:
         console.print(f"[red]✗[/red] Health check failed: {e}")
         raise SystemExit(1) from e

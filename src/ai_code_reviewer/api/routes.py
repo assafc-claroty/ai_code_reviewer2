@@ -7,8 +7,10 @@ import structlog
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 from pydantic import BaseModel, Field
 
+from ai_code_reviewer.api.dependencies import ConfigDep
 from ai_code_reviewer.config import get_settings
 from ai_code_reviewer.schemas.mr import ReviewRequest
+from ai_code_reviewer.schemas.validation import ValidationReport
 
 logger = structlog.get_logger(__name__)
 
@@ -50,6 +52,15 @@ async def health_check() -> HealthResponse:
         version=__version__,
         timestamp=datetime.now(UTC).isoformat(),
     )
+
+
+@router.get("/health/validation", response_model=ValidationReport)
+async def validation_check(config: ConfigDep) -> ValidationReport:
+    """Run API key and token validation on demand."""
+    from ai_code_reviewer.startup.validation import StartupValidator
+
+    validator = StartupValidator(config)
+    return await validator.validate_all()
 
 
 @router.post("/review", response_model=ReviewResponse)
