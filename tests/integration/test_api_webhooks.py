@@ -260,50 +260,90 @@ class TestGitLabWebhook:
         assert response.status_code == 200
 
 
-class TestGitHubWebhook:
-    """Tests for GitHub webhook endpoint (Phase 4 placeholder)."""
+@pytest.fixture
+def github_pr_payload() -> dict:
+    return {
+        "action": "opened",
+        "pull_request": {
+            "number": 7,
+            "title": "Add feature",
+            "draft": False,
+            "user": {"login": "dev"},
+            "head": {"sha": "b" * 40, "ref": "feature"},
+            "base": {"ref": "main"},
+        },
+        "repository": {"id": 200, "full_name": "org/repo", "name": "repo"},
+    }
 
-    def test_github_webhook_not_implemented(
+
+class TestGitHubWebhook:
+    def test_github_webhook_accepted_when_no_secret(
         self,
         client: TestClient,
+        github_pr_payload: dict,
     ) -> None:
-        """Test that GitHub webhook returns not implemented."""
         response = client.post(
             "/webhooks/github",
-            json={"action": "opened"},
-            headers={
-                "X-GitHub-Event": "pull_request",
-            },
+            json=github_pr_payload,
+            headers={"X-GitHub-Event": "pull_request"},
         )
-
         assert response.status_code == 200
         data = response.json()
-        assert data["status"] == "not_implemented"
-        assert "Phase 4" in data["message"]
+        assert data["status"] == "accepted"
+        assert data["project_id"] == 200
+        assert data["mr_iid"] == 7
 
-    def test_github_webhook_accepts_any_event(
+    def test_github_webhook_non_pr_event_ignored(
         self,
         client: TestClient,
     ) -> None:
-        """Test that GitHub webhook accepts any event type."""
         response = client.post(
             "/webhooks/github",
-            json={"action": "synchronize"},
-            headers={
-                "X-GitHub-Event": "pull_request",
-            },
+            json={"action": "push"},
+            headers={"X-GitHub-Event": "push"},
         )
-
         assert response.status_code == 200
+        assert response.json()["status"] == "ignored"
 
-    def test_github_webhook_without_headers(
+    def test_github_webhook_invalid_signature_rejected(
+        self,
+        mock_scheduler: AsyncMock,
+        github_pr_payload: dict,
+    ) -> None:
+        from pydantic import SecretStr
+
+        settings = Settings(
+            gitlab_token=SecretStr("test-token"),
+            gemini_api_key=SecretStr("test-api-key"),
+            github_webhook_secret=SecretStr("gh-secret"),
+        )
+        test_app = FastAPI()
+        test_app.include_router(router)
+        test_app.dependency_overrides[get_config] = lambda: settings
+        test_app.dependency_overrides[get_review_scheduler] = lambda: mock_scheduler
+
+        with TestClient(test_app) as test_client:
+            response = test_client.post(
+                "/webhooks/github",
+                json=github_pr_payload,
+                headers={
+                    "X-GitHub-Event": "pull_request",
+                    "X-Hub-Signature-256": "sha256=invalid",
+                },
+            )
+        assert response.status_code == 401
+        assert "signature" in response.json().get("detail", "").lower()
+
+    def test_github_webhook_closed_action_ignored(
         self,
         client: TestClient,
+        github_pr_payload: dict,
     ) -> None:
-        """Test GitHub webhook without headers."""
+        github_pr_payload["action"] = "closed"
         response = client.post(
             "/webhooks/github",
-            json={"action": "opened"},
+            json=github_pr_payload,
+            headers={"X-GitHub-Event": "pull_request"},
         )
-
         assert response.status_code == 200
+        assert response.json()["status"] == "ignored"

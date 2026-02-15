@@ -1,80 +1,113 @@
-"""Minimal GitHub API client for startup validation."""
+"""GitHub API client implementation (facade over specialized clients)."""
 
-import logging
-import time
+# pylint: disable=missing-function-docstring
 
-import httpx
-import jwt  # type: ignore[import-not-found]
+from typing import Any
 
-logger = logging.getLogger(__name__)
-
-GITHUB_API_BASE = "https://api.github.com"
-GITHUB_API_HEADERS = {
-    "Accept": "application/vnd.github+json",
-    "X-GitHub-Api-Version": "2022-11-28",
-}
-
-JWT_CLOCK_SKEW_SECONDS = 60
-JWT_EXPIRY_SECONDS = 600
+from ai_code_reviewer.platforms.github.comment_client import GitHubCommentClient
+from ai_code_reviewer.platforms.github.context_fetcher import GitHubContextFetcher
+from ai_code_reviewer.platforms.github.http_client import GitHubHTTPClient
+from ai_code_reviewer.platforms.github.parsers import GitHubResponseParser
+from ai_code_reviewer.schemas.mr import Discussion, MergeRequest, MRChanges, Note
 
 
-def _handle_github_api_response(response: httpx.Response, success_message: str) -> tuple[bool, str]:
-    if response.status_code == 200:
-        return True, success_message
-    if response.status_code == 401:
-        return False, "401 Unauthorized"
-    return False, f"{response.status_code}"
-
-
-def create_app_jwt(app_id: str, private_key_pem: str) -> str:
-    now = int(time.time())
-    payload = {
-        "iat": now - JWT_CLOCK_SKEW_SECONDS,
-        "exp": now + JWT_EXPIRY_SECONDS,
-        "iss": app_id,
-    }
-    token: str = jwt.encode(
-        payload,
-        private_key_pem,
-        algorithm="RS256",
-    )
-    return token
-
-
-async def validate_github_token(token: str, timeout_seconds: float = 10.0) -> tuple[bool, str]:
-    async with httpx.AsyncClient(timeout=timeout_seconds) as client:
-        response = await client.get(
-            f"{GITHUB_API_BASE}/user",
-            headers={
-                **GITHUB_API_HEADERS,
-                "Authorization": f"Bearer {token}",
-            },
+def _parse_owner_repo(project_path: str) -> tuple[str, str]:
+    parts = project_path.strip().split("/", 1)
+    if len(parts) != 2 or not parts[0] or not parts[1]:
+        raise ValueError(
+            f"Invalid GitHub project path '{project_path}': expected 'owner/repo' format"
         )
-        return _handle_github_api_response(response, "GITHUB_TOKEN valid (read: OK)")
+    return parts[0], parts[1]
 
 
-async def validate_github_app(
-    app_id: str, private_key_pem: str, timeout_seconds: float = 10.0
-) -> tuple[bool, str]:
-    try:
-        token = create_app_jwt(app_id, private_key_pem)
-    except (ValueError, TypeError) as e:
-        logger.error("JWT creation failed: invalid key format app_id=%s, error=%s", app_id, str(e))
-        return False, f"JWT creation failed: {e}"
-    except Exception as e:  # pylint: disable=broad-except
-        logger.error(
-            "JWT creation failed: unexpected error app_id=%s, error=%s",
-            app_id,
-            str(e),
-            exc_info=True,
+class GitHubClient:
+    """GitHub API client facade over specialized clients."""
+
+    def __init__(
+        self,
+        token: str,
+        owner: str,
+        repo: str,
+        timeout: float = 30.0,
+        parser: GitHubResponseParser | None = None,
+    ) -> None:
+        self._http_client = GitHubHTTPClient(token=token, timeout=timeout)
+        if parser is None:
+            parser = GitHubResponseParser()
+        self._context_fetcher = GitHubContextFetcher(
+            self._http_client, parser, owner=owner, repo=repo
         )
-        return False, f"JWT creation failed (unexpected): {e}"
-    async with httpx.AsyncClient(timeout=timeout_seconds) as client:
-        response = await client.get(
-            f"{GITHUB_API_BASE}/app",
-            headers={
-                **GITHUB_API_HEADERS,
-                "Authorization": f"Bearer {token}",
-            },
+        self._comment_client = GitHubCommentClient(
+            self._http_client, parser, owner=owner, repo=repo
         )
-        return _handle_github_api_response(response, "GitHub App credentials valid (read: OK)")
+        self._owner = owner
+        self._repo = repo
+
+    @classmethod
+    def from_project_path(
+        cls, token: str, project_path: str, timeout: float = 30.0
+    ) -> "GitHubClient":
+        owner, repo = _parse_owner_repo(project_path)
+        return cls(token=token, owner=owner, repo=repo, timeout=timeout)
+
+    async def get_merge_request(
+        self,
+        _project_id: int,
+        mr_iid: int,
+    ) -> MergeRequest:
+        return await self._context_fetcher.get_merge_request(_project_id, mr_iid)
+
+    async def get_merge_request_changes(
+        self,
+        _project_id: int,
+        mr_iid: int,
+    ) -> MRChanges:
+        return await self._context_fetcher.get_merge_request_changes(_project_id, mr_iid)
+
+    async def get_file_content(
+        self,
+        _project_id: int,
+        file_path: str,
+        ref: str,
+    ) -> str:
+        return await self._context_fetcher.get_file_content(_project_id, file_path, ref)
+
+    async def get_repository_tree(
+        self,
+        _project_id: int,
+        ref: str = "HEAD",
+        path: str = "",
+        recursive: bool = False,
+    ) -> list[dict[str, Any]]:
+        return await self._context_fetcher.get_repository_tree(_project_id, ref, path, recursive)
+
+    async def create_mr_note(
+        self,
+        _project_id: int,
+        mr_iid: int,
+        body: str,
+    ) -> Note:
+        return await self._comment_client.create_issue_comment(pr_number=mr_iid, body=body)
+
+    async def list_mr_discussions(
+        self,
+        _project_id: int,
+        mr_iid: int,
+    ) -> list[Discussion]:
+        return await self._comment_client.list_review_comments(mr_iid)
+
+    async def list_mr_notes(
+        self,
+        _project_id: int,
+        mr_iid: int,
+    ) -> list[Note]:
+        return await self._comment_client.list_issue_comments(mr_iid)
+
+    async def close(self) -> None:
+        await self._http_client.close()
+
+    async def __aenter__(self) -> "GitHubClient":
+        return self
+
+    async def __aexit__(self, *args: Any) -> None:
+        await self.close()

@@ -162,7 +162,7 @@ class TestStartupValidatorValidateAll:
     async def test_github_token_success(self, settings_github_token_only: Settings) -> None:
         validator = StartupValidator(settings_github_token_only)
         with patch(
-            "ai_code_reviewer.platforms.github.client.validate_github_token",
+            "ai_code_reviewer.platforms.github.validation.validate_github_token",
             new_callable=AsyncMock,
             return_value=(True, "GITHUB_TOKEN valid (read: OK)"),
         ):
@@ -233,7 +233,7 @@ class TestStartupValidatorValidateAll:
         )
         validator = StartupValidator(settings)
         with patch(
-            "ai_code_reviewer.platforms.github.client.validate_github_app",
+            "ai_code_reviewer.platforms.github.validation.validate_github_app",
             new_callable=AsyncMock,
             return_value=(True, "GitHub App credentials valid (read: OK)"),
         ):
@@ -249,7 +249,7 @@ class TestStartupValidatorValidateAll:
         )
         validator = StartupValidator(settings)
         with patch(
-            "ai_code_reviewer.platforms.github.client.validate_github_app",
+            "ai_code_reviewer.platforms.github.validation.validate_github_app",
             new_callable=AsyncMock,
             return_value=(False, "401 Unauthorized"),
         ):
@@ -260,7 +260,7 @@ class TestStartupValidatorValidateAll:
     async def test_github_token_failed(self, settings_github_token_only: Settings) -> None:
         validator = StartupValidator(settings_github_token_only)
         with patch(
-            "ai_code_reviewer.platforms.github.client.validate_github_token",
+            "ai_code_reviewer.platforms.github.validation.validate_github_token",
             new_callable=AsyncMock,
             return_value=(False, "403 Forbidden"),
         ):

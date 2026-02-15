@@ -1,19 +1,15 @@
 """GitLab comment publisher with deduplication."""
 
-import hashlib
-import re
-
 import structlog
 
 from ai_code_reviewer.platforms.base import CommentPublisher
+from ai_code_reviewer.platforms.constants import BOT_MARKER
 from ai_code_reviewer.platforms.gitlab.comment_client import GitLabCommentClient
 from ai_code_reviewer.schemas.mr import DiffPosition, MRChanges
 from ai_code_reviewer.schemas.review import InlineComment
-from ai_code_reviewer.utils.diff import FileDiffMapping, LineType, parse_diff_mapping
+from ai_code_reviewer.utils.diff import FileDiffMapping, LineType
 
 logger = structlog.get_logger(__name__)
-
-BOT_MARKER = "<!-- ai-code-reviewer -->"
 
 
 class GitLabPublisher(CommentPublisher):
@@ -51,7 +47,7 @@ class GitLabPublisher(CommentPublisher):
         if not comments:
             return 0
 
-        diff_mappings = self._build_diff_mappings(mr_changes) if mr_changes else {}
+        diff_mappings = self.build_diff_mappings(mr_changes) if mr_changes else {}
         existing_signatures = await self.get_existing_comment_signatures(project_id, mr_iid)
         published_count = 0
 
@@ -64,15 +60,6 @@ class GitLabPublisher(CommentPublisher):
         self._log_publish_summary(len(comments), published_count)
         return published_count
 
-    def _build_diff_mappings(self, mr_changes: MRChanges) -> dict[str, FileDiffMapping]:
-        mappings: dict[str, FileDiffMapping] = {}
-        for change in mr_changes.changes:
-            mapping = parse_diff_mapping(change.diff, change.new_path)
-            mappings[change.new_path] = mapping
-            if change.old_path != change.new_path:
-                mappings[change.old_path] = mapping
-        return mappings
-
     async def _try_publish_comment(
         self,
         comment: InlineComment,
@@ -83,7 +70,7 @@ class GitLabPublisher(CommentPublisher):
         diff_mappings: dict[str, FileDiffMapping],
     ) -> bool:
         """Try to publish a single comment. Returns True if published."""
-        signature = self._generate_comment_signature(comment)
+        signature = self.generate_comment_signature(comment)
 
         if signature in existing_signatures:
             self._logger.debug(
@@ -100,7 +87,7 @@ class GitLabPublisher(CommentPublisher):
             )
             return False
 
-        body = self._build_comment_body(comment, signature)
+        body = self.build_comment_body(comment, signature, BOT_MARKER)
 
         try:
             await self._client.create_mr_discussion(
@@ -157,10 +144,6 @@ class GitLabPublisher(CommentPublisher):
             old_line=old_line,
         )
 
-    def _build_comment_body(self, comment: InlineComment, signature: str) -> str:
-        """Build comment body with bot marker and signature."""
-        return f"{BOT_MARKER}\n<!-- sig:{signature} -->\n\n{comment.body}"
-
     def _log_publish_summary(self, total: int, published: int) -> None:
         """Log summary of publish operation."""
         self._logger.info(
@@ -178,23 +161,13 @@ class GitLabPublisher(CommentPublisher):
             for discussion in discussions:
                 for note in discussion.notes:
                     if BOT_MARKER in note.body:
-                        signature = self._extract_signature(note.body)
-                        if signature:
-                            signatures.add(signature)
+                        sig = self.extract_signature(note.body)
+                        if sig:
+                            signatures.add(sig)
         except Exception as e:
             self._logger.warning("Failed to get existing comments", error=str(e))
 
         return signatures
-
-    def _generate_comment_signature(self, comment: InlineComment) -> str:
-        """Generate a unique signature for a comment."""
-        content = f"{comment.file_path}:{comment.line}:{comment.finding_id}"
-        return hashlib.sha256(content.encode()).hexdigest()[:12]
-
-    def _extract_signature(self, body: str) -> str | None:
-        """Extract signature from comment body."""
-        match = re.search(r"<!-- sig:([a-f0-9]+) -->", body)
-        return match.group(1) if match else None
 
 
 def create_publisher(

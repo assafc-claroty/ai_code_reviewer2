@@ -141,7 +141,7 @@ class TestGitLabPublisherBuildDiffMappings:
             ]
         )
 
-        mappings = publisher._build_diff_mappings(mr_changes)
+        mappings = publisher.build_diff_mappings(mr_changes)
 
         assert "test.py" in mappings
         assert mappings["test.py"].has_new_line(1)
@@ -164,7 +164,7 @@ class TestGitLabPublisherBuildDiffMappings:
             ]
         )
 
-        mappings = publisher._build_diff_mappings(mr_changes)
+        mappings = publisher.build_diff_mappings(mr_changes)
 
         assert "new_name.py" in mappings
         assert "old_name.py" in mappings
@@ -192,7 +192,7 @@ class TestGitLabPublisherBuildDiffMappings:
             ]
         )
 
-        mappings = publisher._build_diff_mappings(mr_changes)
+        mappings = publisher.build_diff_mappings(mr_changes)
 
         assert len(mappings) == 2
         assert "file1.py" in mappings
@@ -234,7 +234,7 @@ class TestGitLabPublisherTryPublishComment:
             body="Test",
             finding_id="f1",
         )
-        signature = publisher._generate_comment_signature(comment)
+        signature = publisher.generate_comment_signature(comment)
         existing_signatures = {signature}
 
         result = await publisher._try_publish_comment(

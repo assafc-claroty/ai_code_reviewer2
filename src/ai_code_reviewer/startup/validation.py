@@ -148,53 +148,56 @@ class StartupValidator:
                 "GitHub",
                 "GitHub not configured (no GITHUB_TOKEN or GitHub App)",
             )
-        from ai_code_reviewer.platforms.github.client import (
-            validate_github_app,
-            validate_github_token,
-        )
-
-        if self._settings.github_token is not None:
-            token_value = self._settings.github_token.get_secret_value()
-            if not token_value or not token_value.strip():
-                return ValidationResultBuilder.failed(
-                    "GitHub",
-                    "GITHUB_TOKEN validation failed",
-                    "Token is empty or whitespace",
-                )
-            ok, msg = await validate_github_token(
-                token_value,
-                timeout_seconds=VALIDATION_TIMEOUT,
-            )
-            return self._handle_validation_result(
-                "GitHub", ok, msg, "GITHUB_TOKEN validation failed"
-            )
-        if (
-            self._settings.github_app_id is not None
-            and self._settings.github_private_key is not None
-        ):
-            app_id = self._settings.github_app_id
-            private_key = self._settings.github_private_key.get_secret_value()
-            if not app_id or not app_id.strip():
-                return ValidationResultBuilder.failed(
-                    "GitHub (App)",
-                    "GitHub App validation failed",
-                    "App ID is empty or whitespace",
-                )
-            if not private_key or not private_key.strip():
-                return ValidationResultBuilder.failed(
-                    "GitHub (App)",
-                    "GitHub App validation failed",
-                    "Private key is empty or whitespace",
-                )
-            ok, msg = await validate_github_app(
-                app_id,
-                private_key,
-                timeout_seconds=VALIDATION_TIMEOUT,
-            )
-            return self._handle_validation_result(
-                "GitHub (App)", ok, msg, "GitHub App validation failed"
-            )
+        if has_token:
+            return await self._validate_github_token()
+        if has_app:
+            return await self._validate_github_app()
         return ValidationResultBuilder.skipped(
             "GitHub",
             "GitHub configuration incomplete",
+        )
+
+    async def _validate_github_token(self) -> ValidationResult:
+        from ai_code_reviewer.platforms.github.validation import validate_github_token
+
+        assert self._settings.github_token is not None
+        token_value = self._settings.github_token.get_secret_value()
+        if not token_value or not token_value.strip():
+            return ValidationResultBuilder.failed(
+                "GitHub",
+                "GITHUB_TOKEN validation failed",
+                "Token is empty or whitespace",
+            )
+        ok, msg = await validate_github_token(
+            token_value,
+            timeout_seconds=VALIDATION_TIMEOUT,
+        )
+        return self._handle_validation_result("GitHub", ok, msg, "GITHUB_TOKEN validation failed")
+
+    async def _validate_github_app(self) -> ValidationResult:
+        from ai_code_reviewer.platforms.github.validation import validate_github_app
+
+        assert self._settings.github_app_id is not None
+        assert self._settings.github_private_key is not None
+        app_id = self._settings.github_app_id
+        private_key = self._settings.github_private_key.get_secret_value()
+        if not app_id or not app_id.strip():
+            return ValidationResultBuilder.failed(
+                "GitHub (App)",
+                "GitHub App validation failed",
+                "App ID is empty or whitespace",
+            )
+        if not private_key or not private_key.strip():
+            return ValidationResultBuilder.failed(
+                "GitHub (App)",
+                "GitHub App validation failed",
+                "Private key is empty or whitespace",
+            )
+        ok, msg = await validate_github_app(
+            app_id,
+            private_key,
+            timeout_seconds=VALIDATION_TIMEOUT,
+        )
+        return self._handle_validation_result(
+            "GitHub (App)", ok, msg, "GitHub App validation failed"
         )

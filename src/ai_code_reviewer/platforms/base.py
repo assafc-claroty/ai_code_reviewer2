@@ -5,6 +5,8 @@ following the Open/Closed Principle by allowing new platforms to be added
 without modifying existing code.
 """
 
+import hashlib
+import re
 from abc import ABC, abstractmethod
 from typing import Any, Protocol
 
@@ -17,6 +19,7 @@ from ai_code_reviewer.schemas.mr import (
     ReviewRequest,
 )
 from ai_code_reviewer.schemas.review import InlineComment
+from ai_code_reviewer.utils.diff import FileDiffMapping, parse_diff_mapping
 
 
 class PlatformClient(Protocol):
@@ -157,6 +160,30 @@ class CommentPublisher(ABC):
         mr_iid: int,
     ) -> set[str]:
         """Get signatures of existing bot comments for deduplication."""
+
+    # --- Shared concrete helpers for all publisher implementations ---
+
+    _SIGNATURE_PATTERN = re.compile(r"<!-- sig:([a-f0-9]+) -->")
+
+    def build_diff_mappings(self, mr_changes: MRChanges) -> dict[str, FileDiffMapping]:
+        mappings: dict[str, FileDiffMapping] = {}
+        for change in mr_changes.changes:
+            mapping = parse_diff_mapping(change.diff, change.new_path)
+            mappings[change.new_path] = mapping
+            if change.old_path != change.new_path:
+                mappings[change.old_path] = mapping
+        return mappings
+
+    def generate_comment_signature(self, comment: InlineComment) -> str:
+        content = f"{comment.file_path}:{comment.line}:{comment.finding_id}"
+        return hashlib.sha256(content.encode()).hexdigest()[:12]
+
+    def extract_signature(self, body: str) -> str | None:
+        match = self._SIGNATURE_PATTERN.search(body)
+        return match.group(1) if match else None
+
+    def build_comment_body(self, comment: InlineComment, signature: str, bot_marker: str) -> str:
+        return f"{bot_marker}\n<!-- sig:{signature} -->\n\n{comment.body}"
 
 
 class ContextFetcher(Protocol):

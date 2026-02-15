@@ -61,6 +61,7 @@ dev = [
     "polyfactory>=2.17.0",
     "types-pyyaml>=6.0.0",
     "types-redis>=4.6.0",
+    "types-pyjwt>=1.7.1",
 ]
 
 [project.scripts]
@@ -96,6 +97,7 @@ dev = [
     "polyfactory>=2.17.0",
     "types-pyyaml>=6.0.0",
     "types-redis>=4.6.0",
+    "types-pyjwt>=1.7.1",
 ]
 
 [tool.black]
@@ -156,6 +158,7 @@ module = [
     "vertexai.*",
     "rich.*",
     "uvicorn.*",
+    "jwt.*",
 ]
 ignore_missing_imports = true
 

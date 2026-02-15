@@ -92,6 +92,35 @@ class TestReviewServiceFactory:
         with pytest.raises(ValueError, match="GITLAB_TOKEN not configured"):
             ReviewServiceFactory.create_gitlab_components(settings)
 
+    def test_create_github_components_raises_error_without_token(self, test_settings) -> None:
+        settings = Settings(
+            gitlab_token=test_settings.gitlab_token,
+            gemini_api_key=SecretStr("test-key"),
+            github_token=None,
+            prompts_dir=test_settings.prompts_dir,
+        )
+        with pytest.raises(ValueError, match="GITHUB_TOKEN not configured"):
+            ReviewServiceFactory.create_github_components(settings, owner="org", repo="repo")
+
+    def test_create_github_components_creates_all_components(self, test_settings) -> None:
+        with (
+            patch("ai_code_reviewer.platforms.github.http_client.GitHubHTTPClient"),
+            patch("ai_code_reviewer.review.factory.create_model_client") as mock_create_client,
+        ):
+            test_settings.github_token = SecretStr("gh-token")
+            mock_create_client.return_value = MagicMock(model_name="test-model")
+
+            components = ReviewServiceFactory.create_github_components(
+                test_settings, owner="org", repo="repo"
+            )
+
+            assert components.context_fetcher is not None
+            assert components.model_client is not None
+            assert components.comment_publisher is not None
+            assert components.prompt_store is not None
+            assert components.formatter is not None
+            assert components.metrics_aggregator is not None
+
     def test_create_gitlab_components_creates_all_components(self, test_settings) -> None:
         with (
             patch("ai_code_reviewer.review.factory.GitLabHTTPClient"),
@@ -373,3 +402,31 @@ class TestScheduleReview:
             await schedule_review(request)
 
             mock_create_and_run.assert_called_once_with(request)
+
+    @pytest.mark.asyncio
+    async def test_schedule_review_github_calls_create_and_run_github_review(
+        self,
+    ) -> None:
+        from ai_code_reviewer.review.factory import schedule_review
+
+        request = ReviewRequest(
+            platform="github",
+            project_id=200,
+            mr_iid=10,
+            project_path="org/repo",
+            action="opened",
+            sha="abc123",
+            source_branch="feature",
+            target_branch="main",
+            title="PR",
+            author_username="dev",
+            force=False,
+        )
+
+        with patch.object(
+            ReviewServiceFactory,
+            "create_and_run_github_review",
+            new=AsyncMock(),
+        ) as mock_github:
+            await schedule_review(request)
+            mock_github.assert_called_once_with(request)

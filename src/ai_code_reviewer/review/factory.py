@@ -190,6 +190,99 @@ class ReviewServiceFactory:
         finally:
             await components.close()
 
+    @classmethod
+    def create_github_components(
+        cls,
+        settings: Settings | None = None,
+        owner: str = "",
+        repo: str = "",
+    ) -> ReviewServiceComponents:
+        settings = settings or get_settings()
+
+        if settings.github_token is None:
+            raise ValueError("GITHUB_TOKEN not configured")
+
+        from ai_code_reviewer.platforms.github.comment_client import GitHubCommentClient
+        from ai_code_reviewer.platforms.github.context_fetcher import GitHubContextFetcher
+        from ai_code_reviewer.platforms.github.http_client import GitHubHTTPClient
+        from ai_code_reviewer.platforms.github.parsers import GitHubResponseParser
+        from ai_code_reviewer.platforms.github.publisher import GitHubPublisher
+
+        token = settings.github_token.get_secret_value()
+        http_client = GitHubHTTPClient(token=token)
+        parser = GitHubResponseParser()
+        context_fetcher = GitHubContextFetcher(http_client, parser, owner=owner, repo=repo)
+        comment_client = GitHubCommentClient(http_client, parser, owner=owner, repo=repo)
+
+        model_client = create_model_client(settings, model_type="fast")
+        comment_publisher = GitHubPublisher(comment_client=comment_client)
+
+        prompt_store = PromptStore(settings.prompts_dir)
+        prompt_store.load_all()
+
+        formatter = create_formatter()
+        metrics_aggregator = create_metrics_aggregator(model_name=model_client.model_name)
+
+        return ReviewServiceComponents(
+            context_fetcher=context_fetcher,
+            model_client=model_client,
+            comment_publisher=comment_publisher,
+            prompt_store=prompt_store,
+            formatter=formatter,
+            metrics_aggregator=metrics_aggregator,
+        )
+
+    @classmethod
+    def create_github_orchestrator(
+        cls,
+        settings: Settings | None = None,
+        owner: str = "",
+        repo: str = "",
+    ) -> tuple[ReviewOrchestrator, ReviewServiceComponents]:
+        components = cls.create_github_components(settings, owner=owner, repo=repo)
+        orchestrator = ReviewOrchestrator(
+            context_fetcher=components.context_fetcher,
+            model_client=components.model_client,
+            comment_publisher=components.comment_publisher,
+            prompt_store=components.prompt_store,
+            formatter=components.formatter,
+            metrics_aggregator=components.metrics_aggregator,
+        )
+        return orchestrator, components
+
+    @classmethod
+    async def create_and_run_github_review(
+        cls,
+        request: "ReviewRequest",
+        settings: Settings | None = None,
+    ) -> "ReviewRun":
+        parts = request.project_path.strip().split("/", 1)
+        owner = parts[0] if parts else ""
+        repo = parts[1] if len(parts) > 1 else owner
+
+        log = logger.bind(
+            project_id=request.project_id,
+            mr_iid=request.mr_iid,
+        )
+        log.info("Creating GitHub review orchestrator")
+
+        orchestrator, components = cls.create_github_orchestrator(settings, owner=owner, repo=repo)
+
+        try:
+            run = await orchestrator.review(request)
+            log.info(
+                "Review completed",
+                run_id=run.run_id,
+                status=run.status.value,
+                findings=run.metrics.findings_count if run.metrics else 0,
+            )
+            return run
+        except Exception as e:
+            log.error("Review failed", error=str(e))
+            raise
+        finally:
+            await components.close()
+
 
 async def schedule_review(request: ReviewRequest) -> None:
     """Schedule a review (called from webhook handler).
@@ -209,4 +302,7 @@ async def schedule_review(request: ReviewRequest) -> None:
 
     log.info("Executing scheduled review")
 
-    await ReviewServiceFactory.create_and_run_gitlab_review(request)
+    if request.platform == "github":
+        await ReviewServiceFactory.create_and_run_github_review(request)
+    else:
+        await ReviewServiceFactory.create_and_run_gitlab_review(request)

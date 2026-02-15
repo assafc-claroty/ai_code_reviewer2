@@ -1,24 +1,148 @@
-"""Tests for GitHub validation client."""
+"""Tests for GitHub validation client and client facade."""
 
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import jwt
 import pytest
 import respx
 from httpx import Response
 
-from ai_code_reviewer.platforms.github.client import (
-    GITHUB_API_BASE,
+from ai_code_reviewer.platforms.github.client import GitHubClient, _parse_owner_repo
+from ai_code_reviewer.platforms.github.http_client import GITHUB_API_BASE
+from ai_code_reviewer.platforms.github.validation import (
     create_app_jwt,
     validate_github_app,
     validate_github_token,
 )
 
 
+class TestParseOwnerRepo:
+    def test_valid_owner_repo(self) -> None:
+        owner, repo = _parse_owner_repo("org/my-repo")
+        assert owner == "org"
+        assert repo == "my-repo"
+
+    def test_valid_owner_repo_with_whitespace(self) -> None:
+        owner, repo = _parse_owner_repo("  org/my-repo  ")
+        assert owner == "org"
+        assert repo == "my-repo"
+
+    def test_no_slash_raises(self) -> None:
+        with pytest.raises(ValueError, match="expected 'owner/repo' format"):
+            _parse_owner_repo("no-slash")
+
+    def test_empty_string_raises(self) -> None:
+        with pytest.raises(ValueError, match="expected 'owner/repo' format"):
+            _parse_owner_repo("")
+
+    def test_empty_owner_raises(self) -> None:
+        with pytest.raises(ValueError, match="expected 'owner/repo' format"):
+            _parse_owner_repo("/repo")
+
+    def test_empty_repo_raises(self) -> None:
+        with pytest.raises(ValueError, match="expected 'owner/repo' format"):
+            _parse_owner_repo("owner/")
+
+
+class TestGitHubClientFacade:
+    def test_from_project_path_creates_client(self) -> None:
+        with patch("ai_code_reviewer.platforms.github.client.GitHubHTTPClient"):
+            client = GitHubClient.from_project_path("token", "org/repo")
+            assert client._owner == "org"
+            assert client._repo == "repo"
+
+    def test_from_project_path_invalid_raises(self) -> None:
+        with pytest.raises(ValueError):
+            GitHubClient.from_project_path("token", "invalid")
+
+    def test_default_parser_created_when_none(self) -> None:
+        with patch("ai_code_reviewer.platforms.github.client.GitHubHTTPClient"):
+            client = GitHubClient("token", "org", "repo", parser=None)
+            assert client._context_fetcher is not None
+            assert client._comment_client is not None
+
+    @pytest.mark.asyncio
+    async def test_context_manager_closes_client(self) -> None:
+        with patch("ai_code_reviewer.platforms.github.client.GitHubHTTPClient") as mock_http_cls:
+            mock_http = AsyncMock()
+            mock_http_cls.return_value = mock_http
+            async with GitHubClient("token", "org", "repo") as client:
+                assert client is not None
+            mock_http.close.assert_called_once()
+
+
+class TestGitHubClientDelegation:
+    @pytest.fixture
+    def client_with_mocks(self) -> tuple[GitHubClient, AsyncMock, AsyncMock]:
+        with patch("ai_code_reviewer.platforms.github.client.GitHubHTTPClient"):
+            client = GitHubClient("token", "org", "repo")
+            mock_fetcher = AsyncMock()
+            mock_comments = AsyncMock()
+            client._context_fetcher = mock_fetcher
+            client._comment_client = mock_comments
+            return client, mock_fetcher, mock_comments
+
+    @pytest.mark.asyncio
+    async def test_get_merge_request_delegates(
+        self, client_with_mocks: tuple[GitHubClient, AsyncMock, AsyncMock]
+    ) -> None:
+        client, mock_fetcher, _ = client_with_mocks
+        await client.get_merge_request(project_id=1, mr_iid=10)
+        mock_fetcher.get_merge_request.assert_called_once_with(1, 10)
+
+    @pytest.mark.asyncio
+    async def test_get_merge_request_changes_delegates(
+        self, client_with_mocks: tuple[GitHubClient, AsyncMock, AsyncMock]
+    ) -> None:
+        client, mock_fetcher, _ = client_with_mocks
+        await client.get_merge_request_changes(project_id=1, mr_iid=10)
+        mock_fetcher.get_merge_request_changes.assert_called_once_with(1, 10)
+
+    @pytest.mark.asyncio
+    async def test_get_file_content_delegates(
+        self, client_with_mocks: tuple[GitHubClient, AsyncMock, AsyncMock]
+    ) -> None:
+        client, mock_fetcher, _ = client_with_mocks
+        await client.get_file_content(project_id=1, file_path="a.py", ref="main")
+        mock_fetcher.get_file_content.assert_called_once_with(1, "a.py", "main")
+
+    @pytest.mark.asyncio
+    async def test_get_repository_tree_delegates(
+        self, client_with_mocks: tuple[GitHubClient, AsyncMock, AsyncMock]
+    ) -> None:
+        client, mock_fetcher, _ = client_with_mocks
+        await client.get_repository_tree(project_id=1, ref="main", path="src", recursive=True)
+        mock_fetcher.get_repository_tree.assert_called_once_with(1, "main", "src", True)
+
+    @pytest.mark.asyncio
+    async def test_create_mr_note_delegates(
+        self, client_with_mocks: tuple[GitHubClient, AsyncMock, AsyncMock]
+    ) -> None:
+        client, _, mock_comments = client_with_mocks
+        await client.create_mr_note(project_id=1, mr_iid=10, body="comment")
+        mock_comments.create_issue_comment.assert_called_once_with(pr_number=10, body="comment")
+
+    @pytest.mark.asyncio
+    async def test_list_mr_discussions_delegates(
+        self, client_with_mocks: tuple[GitHubClient, AsyncMock, AsyncMock]
+    ) -> None:
+        client, _, mock_comments = client_with_mocks
+        await client.list_mr_discussions(project_id=1, mr_iid=10)
+        mock_comments.list_review_comments.assert_called_once_with(10)
+
+    @pytest.mark.asyncio
+    async def test_list_mr_notes_delegates(
+        self, client_with_mocks: tuple[GitHubClient, AsyncMock, AsyncMock]
+    ) -> None:
+        client, _, mock_comments = client_with_mocks
+        await client.list_mr_notes(project_id=1, mr_iid=10)
+        mock_comments.list_issue_comments.assert_called_once_with(10)
+
+
 class TestCreateAppJwt:
     def test_jwt_returns_string_with_three_parts(self) -> None:
         with patch(
-            "ai_code_reviewer.platforms.github.client.jwt.encode",
+            "ai_code_reviewer.platforms.github.validation.jwt.encode",
             return_value="header.payload.signature",
         ) as mock_encode:
             token = create_app_jwt("12345", "pem-key")
@@ -78,7 +202,7 @@ class TestValidateGitHubApp:
                 return_value=Response(200, json={"id": 1, "slug": "test-app"})
             )
             with patch(
-                "ai_code_reviewer.platforms.github.client.create_app_jwt",
+                "ai_code_reviewer.platforms.github.validation.create_app_jwt",
                 return_value="mock-jwt-token",
             ):
                 ok, msg = await validate_github_app("12345", "any-pem")
@@ -93,7 +217,7 @@ class TestValidateGitHubApp:
     async def test_401_from_api_returns_failure(self) -> None:
         with (
             patch(
-                "ai_code_reviewer.platforms.github.client.create_app_jwt",
+                "ai_code_reviewer.platforms.github.validation.create_app_jwt",
                 return_value="mock-jwt-token",
             ),
             respx.mock,
