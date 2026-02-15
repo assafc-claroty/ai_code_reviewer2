@@ -33,18 +33,18 @@ class GitHubContextFetcher:
 
     async def get_merge_request(
         self,
-        _project_id: int,
+        project_id: int,
         mr_iid: int,
     ) -> MergeRequest:
         data = await self._http.request_json(
             "GET",
             f"{self._repo_path}/pulls/{mr_iid}",
         )
-        return self._parser.parse_pull_request(data, _project_id)
+        return self._parser.parse_pull_request(data, project_id)
 
     async def get_merge_request_changes(
         self,
-        _project_id: int,
+        project_id: int,  # noqa: ARG002  # pylint: disable=unused-argument
         mr_iid: int,
     ) -> MRChanges:
         data = await self._http.request_json(
@@ -75,7 +75,7 @@ class GitHubContextFetcher:
 
     async def get_file_content(
         self,
-        _project_id: int,
+        project_id: int,  # noqa: ARG002  # pylint: disable=unused-argument
         file_path: str,
         ref: str,
     ) -> str:
@@ -100,7 +100,7 @@ class GitHubContextFetcher:
 
     async def get_repository_tree(
         self,
-        _project_id: int,
+        project_id: int,  # noqa: ARG002  # pylint: disable=unused-argument
         ref: str,
         path: str = "",
         recursive: bool = False,

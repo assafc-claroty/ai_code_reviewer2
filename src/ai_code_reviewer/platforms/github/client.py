@@ -52,38 +52,38 @@ class GitHubClient:
 
     async def get_merge_request(
         self,
-        _project_id: int,
+        project_id: int,
         mr_iid: int,
     ) -> MergeRequest:
-        return await self._context_fetcher.get_merge_request(_project_id, mr_iid)
+        return await self._context_fetcher.get_merge_request(project_id, mr_iid)
 
     async def get_merge_request_changes(
         self,
-        _project_id: int,
+        project_id: int,
         mr_iid: int,
     ) -> MRChanges:
-        return await self._context_fetcher.get_merge_request_changes(_project_id, mr_iid)
+        return await self._context_fetcher.get_merge_request_changes(project_id, mr_iid)
 
     async def get_file_content(
         self,
-        _project_id: int,
+        project_id: int,
         file_path: str,
         ref: str,
     ) -> str:
-        return await self._context_fetcher.get_file_content(_project_id, file_path, ref)
+        return await self._context_fetcher.get_file_content(project_id, file_path, ref)
 
     async def get_repository_tree(
         self,
-        _project_id: int,
+        project_id: int,
         ref: str = "HEAD",
         path: str = "",
         recursive: bool = False,
     ) -> list[dict[str, Any]]:
-        return await self._context_fetcher.get_repository_tree(_project_id, ref, path, recursive)
+        return await self._context_fetcher.get_repository_tree(project_id, ref, path, recursive)
 
     async def create_mr_note(
         self,
-        _project_id: int,
+        project_id: int,  # noqa: ARG002  # pylint: disable=unused-argument
         mr_iid: int,
         body: str,
     ) -> Note:
@@ -91,14 +91,14 @@ class GitHubClient:
 
     async def list_mr_discussions(
         self,
-        _project_id: int,
+        project_id: int,  # noqa: ARG002  # pylint: disable=unused-argument
         mr_iid: int,
     ) -> list[Discussion]:
         return await self._comment_client.list_review_comments(mr_iid)
 
     async def list_mr_notes(
         self,
-        _project_id: int,
+        project_id: int,  # noqa: ARG002  # pylint: disable=unused-argument
         mr_iid: int,
     ) -> list[Note]:
         return await self._comment_client.list_issue_comments(mr_iid)
